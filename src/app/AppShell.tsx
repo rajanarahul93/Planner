@@ -1,0 +1,49 @@
+import { useEffect } from 'react'
+import { NavLink } from 'react-router'
+import { Sun } from 'lucide-react'
+import { useStore } from '../store'
+import { Logo } from '../ui/Logo'
+import { Toast } from '../ui/Toast'
+import { Today } from './Today'
+
+// Rail items appear as their pages are built (calendar, journal… arrive in phase 4).
+const NAV = [{ to: '/app', label: 'Today', icon: Sun }]
+
+export function AppShell() {
+  const load = useStore((s) => s.load)
+  const ready = useStore((s) => s.ready)
+  const undo = useStore((s) => s.undo)
+
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
+        e.preventDefault()
+        undo()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [undo])
+
+  return (
+    <div className="paper-grain min-h-dvh md:pl-20">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
+      <nav aria-label="Main" className="fixed z-30 flex bg-card/90 backdrop-blur-md max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-line max-md:pb-[env(safe-area-inset-bottom)] md:inset-y-3 md:left-3 md:w-14 md:flex-col md:items-center md:gap-2 md:rounded-[22px] md:py-3 md:shadow-soft">
+        <div className="mb-3 max-md:hidden"><Logo size={34} /></div>
+        {NAV.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end title={label} className={({ isActive }) =>
+            `grid place-items-center rounded-2xl px-4 py-2 text-ink-soft transition-colors md:size-11 md:p-0 ${isActive ? 'bg-paper-2 text-ink' : 'hover:bg-paper-2/60'}`}>
+            <Icon size={22} aria-hidden />
+            <span className="text-[11px] font-medium md:sr-only">{label}</span>
+          </NavLink>
+        ))}
+      </nav>
+      <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-28 md:px-6 md:pt-4 md:pb-10">
+        {ready ? <Today /> : <div className="h-[340px] animate-pulse rounded-[28px] bg-paper-2" aria-label="Loading" />}
+      </main>
+      <Toast />
+    </div>
+  )
+}
