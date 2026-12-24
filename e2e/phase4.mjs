@@ -155,6 +155,19 @@ try {
     const key = last.includes('plumber') ? 'plumber' : 'lamp'
     await a.until(`document.querySelectorAll('main li')[0].textContent.includes('${key}')`, 'the pinned note first')
   })
+
+  await check('weekly reset: answers and the step are kept when you leave; it resumes where you were', async () => {
+    await a.go('app/reset')
+    await a.until(`!!document.getElementById('well')`, 'step one')
+    await type('#well', 'Walked most mornings.')
+    await a.js(`[...document.querySelectorAll('section[aria-labelledby="reset-h"] button')].find((x) => /Next|Save choices/.test(x.textContent)).click(), 1`)
+    await a.until(`document.getElementById('reset-h').textContent === 'What can wait'`, 'step two')
+    await a.go('app')
+    await a.go('app/reset')
+    await a.until(`document.getElementById('reset-h')?.textContent === 'What can wait'`, 'resume at step two')
+    await a.js(`[...document.querySelectorAll('section[aria-labelledby="reset-h"] button')].find((x) => /Back/.test(x.textContent)).click(), 1`)
+    await a.until(`document.getElementById('well')?.value === 'Walked most mornings.'`, 'the answer kept')
+  })
 } finally {
   chrome.kill()
   await server.close()

@@ -261,3 +261,54 @@ describe('notes', () => {
     expect(S().notes[n.id].text).toBe('Buy a reading lamp')
   })
 })
+
+describe('week summary', async () => {
+  const { weekSummary, littleData } = await import('./lib/review')
+  it('uses only the week, counts habit days, averages mood and sleep, lists open tasks', () => {
+    const h = { id: 'h', name: 'Walk', icon: 'leaf', color: 'sage', type: 'check' as const, target: 1, order: 0, archived: false }
+    const e = (day: string) => ({ [`h|${day}`]: { id: `h|${day}`, habitId: 'h', day, value: 1 } })
+    const d = {
+      habits: [h], timers: {}, entries: { ...e('2026-12-21'), ...e('2026-12-23'), ...e('2026-12-20') },
+      moods: { '2026-12-21': { day: '2026-12-21', mood: 4, note: '' }, '2026-12-22': { day: '2026-12-22', mood: 2, note: '' } },
+      sleep: { '2026-12-22': { day: '2026-12-22', minutes: 420 } },
+      books: { b: { id: 'b', title: 'B', author: '', pages: 100, page: 30, status: 'reading' as const, addedAt: 0, log: { '2026-12-21': 10, '2026-12-27': 5, '2026-12-28': 9 } } },
+      expenses: { x: { id: 'x', amount: 5000, label: '', category: 'food', day: '2026-12-26', month: '2026-12', at: 0 } },
+      plans: {
+        a: { id: 'a', kind: 'task' as const, title: 'Done', day: '2026-12-22', done: true, at: 0 },
+        b: { id: 'b', kind: 'task' as const, title: 'Late', day: '2026-12-18', at: 1 },
+        c: { id: 'c', kind: 'task' as const, title: 'Tray', at: 2 },
+        n: { id: 'n', kind: 'task' as const, title: 'Next week', day: '2026-12-29', at: 3 },
+      },
+      journal: {},
+    }
+    const s = weekSummary(d, '2026-12-21', '2026-12-27')
+    expect([s.days, s.habitDays, s.habitsDone, s.bestDay, s.mood, s.sleep, s.pages, s.spent]).toEqual([7, 2, 2, '2026-12-21', 3, 420, 15, 5000])
+    expect(s.finished.map((p) => p.id)).toEqual(['a'])
+    expect(s.open.map((p) => p.id)).toEqual(['b', 'c'])
+    expect(weekSummary(d, '2026-12-21', '2026-12-22').days).toBe(2) // mid-week: only days lived so far
+    expect(littleData(weekSummary({ ...d, entries: {}, moods: {}, sleep: {}, books: {}, expenses: {}, plans: {} }, '2026-12-21', '2026-12-27'))).toBe(true)
+  })
+})
+
+describe('weekly reset in the store', () => {
+  it('saves where you are; moving, keeping and dropping tasks is one undo step', () => {
+    const week = '2026-12-21'
+    S().saveReset(week, { step: 1, well: 'Walked most days' })
+    expect(S().resets[week]).toMatchObject({ step: 1, well: 'Walked most days' })
+    const a = S().savePlan({ kind: 'task', title: 'Late card', day: '2026-12-22' })!
+    const b = S().savePlan({ kind: 'task', title: 'Fix shelf', day: '2026-12-23', start: 600, end: 660 })!
+    const c = S().savePlan({ kind: 'task', title: 'Old idea' })!
+    S().applyMoves(week, { [a]: 'keep', [b]: 'move', [c]: 'drop' })
+    expect(S().plans[a].day).toBe('2026-12-22')
+    expect(S().plans[b]).toMatchObject({ day: '2026-12-28' })
+    expect(S().plans[b].start).toBeUndefined() // back in the tray for next Monday
+    expect(S().plans[c]).toBeUndefined()
+    expect(S().toast?.label).toBe('Moved 1 to next week, dropped 1')
+    expect(S().resets[week].moved[b]).toBe('move')
+    S().undo()
+    expect(S().plans[b]).toMatchObject({ day: '2026-12-23', start: 600 })
+    expect(S().plans[c]).toBeTruthy()
+    S().saveReset(week, { step: 3, done: 123 })
+    expect(S().resets[week].done).toBe(123)
+  })
+})

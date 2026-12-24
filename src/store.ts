@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Table } from 'dexie'
 import { db } from './db'
-import { dayKey, splitByDay } from './lib/day'
+import { addDays, dayKey, splitByDay } from './lib/day'
 import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './lib/habits'
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
 import { budgetFor, budgetKey, DEFAULT_CHIPS, formatMoney, MAX_AMOUNT, monthOf, type Chip, type Expense } from './lib/money'
@@ -103,6 +103,12 @@ interface State {
   deletePlan: (id: string) => void
   saveNote: (n: { id?: string; text: string; pinned?: boolean }) => void
   deleteNote: (id: string) => void
+  /** Save the weekly reset in progress (answers, step, choices). Quiet: no toast for every keystroke. */
+  saveReset: (week: string, patch: Partial<Omit<ResetRow, 'week'>>) => void
+  /** Move (to next Monday's tray), keep or drop the week's unfinished tasks, as one undo step. */
+  applyMoves: (week: string, choices: Record<string, 'move' | 'keep' | 'drop'>) => void
+  /** Hide this week's Sunday prompt on Today. */
+  dismissReset: (week: string) => void
   /** Create or update a goal (title, target, steps, linked polaroid). Returns the id. */
   saveGoal: (g: Partial<Goal> & { title: string }) => string | null
   deleteGoal: (id: string) => void
@@ -131,6 +137,7 @@ let loading: Promise<void> | undefined
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const keysOf = (p: Patch) => Object.fromEntries(Object.entries(p).filter(([, r]) => r).map(([t, r]) => [t, Object.keys(r!)])) as Record<TableName, string[]>
 class Conflict extends Error {}
+const blankReset = (week: string): ResetRow => ({ week, step: 0, well: '', wait: [], next: '', moved: {}, updated: 0 })
 
 /**
  * Undo for a row another tab changed since: counts subtract what the step added; anything else can't
@@ -748,6 +755,37 @@ export const useStore = create<State>((set, get) => {
       const plan: Plan = { id: pid, kind: 'task', title: s.text, at: Date.now(), goalId, stepId, ...(s.done ? { done: true } : {}) }
       run(`${s.text} is in the calendar's tasks`, { goals: { [goalId]: { ...g, steps: g.steps.map((x) => (x.id === stepId ? { ...x, planId: pid } : x)) } }, plans: { [pid]: plan } })
     },
+
+    saveReset: (week, patch) => {
+      const old = get().resets[week]
+      const row: ResetRow = { ...(old ?? blankReset(week)), ...patch, week, updated: Date.now() }
+      row.step = Math.max(0, Math.min(3, Math.round(row.step)))
+      row.well = row.well.slice(0, 2000); row.next = row.next.slice(0, 2000)
+      if (old && same({ ...old, updated: 0 }, { ...row, updated: 0 })) return
+      const finished = patch.done && !old?.done
+      run(finished ? 'Weekly reset done. See you next week.' : 'Weekly reset saved', { resets: { [week]: row } }, finished ? undefined : `reset:${week}`, 60_000, !!finished)
+    },
+
+    applyMoves: (week, choices) => {
+      const next = addDays(week, 7)
+      let moved = 0, dropped = 0
+      group(() => [moved && `moved ${moved} to next week`, dropped && `dropped ${dropped}`].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()), () => {
+        for (const [id, c] of Object.entries(choices)) {
+          const p = get().plans[id]
+          if (!p || p.kind !== 'task' || p.done) continue
+          if (c === 'drop') { run('', { plans: { [id]: null } }); dropped++ }
+          if (c === 'move') {
+            const { start: _s, end: _e, ...rest } = p
+            run('', { plans: { [id]: { ...rest, day: next } } }); moved++
+          }
+        }
+        // what was chosen stays with the reset, so the choices can be read later
+        const r = get().resets[week]
+        if (moved + dropped) run('', { resets: { [week]: { ...(r ?? blankReset(week)), moved: { ...r?.moved, ...choices }, updated: Date.now() } } })
+      })
+    },
+
+    dismissReset: (week) => run('Hidden until next Sunday', { prefs: { [`resetHidden:${week}`]: { key: `resetHidden:${week}`, value: true } } }),
 
     deleteNote: (id) => {
       const n = get().notes[id]
