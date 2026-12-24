@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
-import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router'
-import { LibraryBig, Sparkles, Sun, Wallet } from 'lucide-react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
+import { OPEN_CAPTURE } from '../capture/QuickCapture'
+import { Ellipsis, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
@@ -10,11 +11,11 @@ const LibraryPage = lazy(() => import('../library/LibraryPage'))
 const MoneyPage = lazy(() => import('../money/MoneyPage'))
 const VisionPage = lazy(() => import('../vision/VisionPage'))
 
-// Rail items appear as their pages are built (calendar, journal… arrive in phase 4).
-const NAV = [
-  { to: '/app', label: 'Today', icon: Sun },
+// Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
+const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
+  { to: '/app', label: 'Today', icon: Sun, tab: 1 },
   { to: '/app/library', label: 'Library', icon: LibraryBig },
-  { to: '/app/money', label: 'Money', icon: Wallet },
+  { to: '/app/money', label: 'Money', icon: Wallet, tab: 4 },
   { to: '/app/vision', label: 'Vision', icon: Sparkles },
 ]
 // Where each history entry was scrolled to, so Back and Forward return there.
@@ -45,6 +46,44 @@ function useScrollMemory(ready: boolean) {
     return () => cancelAnimationFrame(raf)
   }, [key, ready]) // eslint-disable-line react-hooks/exhaustive-deps
 }
+const ranked = [...NAV].sort((a, b) => (a.tab ?? 99) - (b.tab ?? 99))
+const TABS = NAV.length <= 4 ? NAV : NAV.filter((n) => ranked.indexOf(n) < 4)
+const MORE = NAV.filter((n) => !TABS.includes(n))
+
+const link = (wide: boolean) => ({ isActive }: { isActive: boolean }) =>
+  `grid place-items-center rounded-2xl text-ink-soft transition-colors ${wide ? 'size-11' : 'min-h-11 px-3 py-1.5'} ${isActive ? 'bg-paper-2 text-ink' : 'hover:bg-paper-2/60'}`
+
+/** Phones: pages past the first four, in a small menu above the tab bar. */
+function MoreMenu() {
+  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const off = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); ref.current?.querySelector('button')?.focus() } }
+    addEventListener('pointerdown', off); addEventListener('keydown', esc)
+    return () => { removeEventListener('pointerdown', off); removeEventListener('keydown', esc) }
+  }, [open])
+  const here = MORE.some((n) => pathname.startsWith(n.to))
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" aria-expanded={open} aria-controls="more-menu" onClick={() => setOpen(!open)}
+        className={`grid min-h-11 place-items-center rounded-2xl px-3 py-1.5 text-ink-soft ${here || open ? 'bg-paper-2 text-ink' : ''}`}>
+        <Ellipsis size={22} aria-hidden /><span className="text-[11px] font-medium">More</span>
+      </button>
+      {open && (
+        <ul id="more-menu" className="absolute right-0 bottom-full mb-2 w-48 rounded-2xl bg-card p-1.5 shadow-lift">
+          {MORE.map(({ to, label, icon: Icon }) => (
+            <li key={to}><NavLink to={to} className={({ isActive }) => `flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium ${isActive ? 'bg-paper-2' : 'hover:bg-paper-2/60'}`}><Icon size={20} aria-hidden /> {label}</NavLink></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 const Loading = () => <div className="h-[340px] animate-pulse rounded-[28px] bg-paper-2" aria-label="Loading" />
 
 export function AppShell() {
@@ -53,9 +92,17 @@ export function AppShell() {
   const undo = useStore((s) => s.undo)
   useScrollMemory(ready)
 
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
   useEffect(() => { load() }, [load])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (pathname !== '/app') navigate('/app')
+        setTimeout(() => dispatchEvent(new Event(OPEN_CAPTURE)), pathname === '/app' ? 0 : 120)
+        return
+      }
       const typing = e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing) {
         e.preventDefault()
@@ -64,20 +111,28 @@ export function AppShell() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo])
+  }, [undo, navigate, pathname])
 
   return (
     <div className="paper-grain min-h-dvh md:pl-20">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-3 focus:py-2">Skip to content</a>
-      <nav aria-label="Main" className="fixed z-30 flex bg-card/90 backdrop-blur-md max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-line max-md:pb-[env(safe-area-inset-bottom)] md:inset-y-3 md:left-3 md:w-14 md:flex-col md:items-center md:gap-2 md:rounded-[22px] md:py-3 md:shadow-soft">
-        <div className="mb-3 max-md:hidden"><Logo size={34} /></div>
+      {/* desktop: the rail holds every page */}
+      <nav aria-label="Main" className="fixed inset-y-3 left-3 z-30 flex w-14 flex-col items-center gap-2 overflow-y-auto rounded-[22px] bg-card/90 py-3 shadow-soft backdrop-blur-md max-md:hidden">
+        <div className="mb-3"><Logo size={34} /></div>
         {NAV.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/app'} title={label} className={({ isActive }) =>
-            `grid place-items-center rounded-2xl px-4 py-2 text-ink-soft transition-colors md:size-11 md:p-0 ${isActive ? 'bg-paper-2 text-ink' : 'hover:bg-paper-2/60'}`}>
-            <Icon size={22} aria-hidden />
-            <span className="text-[11px] font-medium md:sr-only">{label}</span>
+          <NavLink key={to} to={to} end={to === '/app'} title={label} className={link(true)}>
+            <Icon size={22} aria-hidden /><span className="sr-only">{label}</span>
           </NavLink>
         ))}
+      </nav>
+      {/* phones: four tabs and More */}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
+        {TABS.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} end={to === '/app'} className={link(false)}>
+            <Icon size={22} aria-hidden /><span className="text-[11px] font-medium">{label}</span>
+          </NavLink>
+        ))}
+        {MORE.length > 0 && <MoreMenu />}
       </nav>
       <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-24 md:px-6 md:pt-4 md:pb-10">
         {ready ? (

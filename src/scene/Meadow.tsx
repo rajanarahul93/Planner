@@ -376,7 +376,7 @@ export function Meadow(props: {
   return (
     <Pointer.Provider value={pointer}>
       <section ref={root} aria-label="Your meadow" data-paused={!active} onPointerMove={onMove} onPointerLeave={onLeave}
-        className="relative isolate h-[500px] overflow-clip rounded-[28px] shadow-lift md:h-[460px]" style={style}>
+        className="relative isolate h-[470px] overflow-clip rounded-[28px] shadow-lift md:h-[460px]" style={style}>
         {/* sky: four gradients cross-fading (opacity only) */}
         {(Object.keys(SKY) as TimeOfDay[]).map((t) => (
           <div key={t} aria-hidden className="absolute inset-0 transition-opacity duration-[1400ms]" style={{ background: skyCss(SKY[t]), opacity: t === time ? 1 : 0 }} />

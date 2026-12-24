@@ -30,7 +30,7 @@ describe('upgrading older databases', () => {
 
     const v2 = new HearthDB('phase1-copy')
     await v2.open()
-    expect(v2.verno).toBe(3)
+    expect(v2.verno).toBe(4)
     const after = await v2.habits.orderBy('order').toArray()
     expect(after.map((h) => [h.id, h.name, h.archived, h.role])).toEqual([
       ['w', 'Drink water', false, 'water'], ['m', 'Meditate', false, 'meditate'], ['m2', 'Meditate again', false, undefined], ['r', 'Read', true, 'read'],
@@ -44,6 +44,8 @@ describe('upgrading older databases', () => {
     expect(await v2.sleep.count()).toBe(1)
     await v2.books.put({ id: 'b', title: 'T', author: '', pages: 10, page: 0, status: 'want', addedAt: 1, log: {} })
     expect(await v2.books.count()).toBe(1)
+    await v2.plans.put({ id: 'p', kind: 'task', title: 'T', at: 1 })
+    expect(await v2.plans.count()).toBe(1)
     v2.close()
   })
 
@@ -63,13 +65,45 @@ describe('upgrading older databases', () => {
 
     const v3 = new HearthDB('phase2-copy')
     await v3.open()
-    expect(v3.verno).toBe(3)
+    expect(v3.verno).toBe(4)
     expect((await v3.habits.orderBy('order').toArray()).map((h) => [h.id, h.role])).toEqual([['w', 'water'], ['r', 'read']])
     expect((await v3.entries.get('r|2026-12-20'))?.value).toBe(14)
     expect(await v3.sleep.get('2026-12-20')).toEqual({ day: '2026-12-20', minutes: 465 })
     expect(await v3.moods.get('2026-12-20')).toEqual({ day: '2026-12-20', mood: 2, note: 'tired' })
     expect(await Promise.all([v3.books.count(), v3.expenses.count(), v3.vision.count(), v3.photos.count(), v3.prefs.count()])).toEqual([0, 0, 0, 0, 0])
+    expect(await Promise.all([v3.plans.count(), v3.notes.count(), v3.journal.count(), v3.goals.count()])).toEqual([0, 0, 0, 0])
     v3.close()
+  })
+
+  it('v3 (phase 3): keeps books, expenses, vision, photos and prefs; adds plans, notes, journal, goals', async () => {
+    const v3 = new Dexie('phase3-copy')
+    v3.version(1).stores({ habits: 'id, order', entries: 'id, habitId, day', timers: 'habitId', settings: 'key' })
+    v3.version(2).stores({ sleep: 'day', moods: 'day' })
+    v3.version(3).stores({ books: 'id, status', expenses: 'id, month', vision: 'id, order', photos: 'id', prefs: 'key' })
+    await v3.open()
+    const book = { id: 'b', title: 'The Lantern Field', author: 'Ada Moss', pages: 320, page: 128, status: 'reading', addedAt: 1, log: { '2026-12-20': 12 } }
+    const expense = { id: 'e', amount: 12050, label: 'Lunch', category: 'food', day: '2026-12-20', month: '2026-12', at: 5 }
+    const vision = { id: 'v', title: 'Sea', step: 'Save', progress: 40, art: 'sea', photoId: 'ph', order: 0, tilt: 2 }
+    await v3.table('habits').put({ id: 'r', name: 'Read', icon: 'book-open', color: 'peach', type: 'count', target: 20, order: 0, archived: false, role: 'read' })
+    await v3.table('books').put(book)
+    await v3.table('expenses').put(expense)
+    await v3.table('vision').put(vision)
+    await v3.table('photos').put({ id: 'ph', blob: new Blob(['x']), w: 1, h: 1 })
+    await v3.table('prefs').bulkPut([{ key: 'currentBook', value: 'b' }, { key: 'budget:2026-12', value: 2500000 }])
+    v3.close()
+
+    const v4 = new HearthDB('phase3-copy')
+    await v4.open()
+    expect(v4.verno).toBe(4)
+    expect(await v4.books.get('b')).toEqual(book)
+    expect(await v4.expenses.get('e')).toEqual(expense)
+    expect(await v4.vision.get('v')).toEqual(vision)
+    expect(await v4.photos.count()).toBe(1)
+    expect((await v4.prefs.toArray()).map((p) => [p.key, p.value])).toEqual([['budget:2026-12', 2500000], ['currentBook', 'b']])
+    expect((await v4.habits.get('r'))?.role).toBe('read')
+    await v4.journal.put({ day: '2026-12-20', text: 'Hi', good: [], updated: 1 })
+    expect(await v4.journal.count()).toBe(1)
+    v4.close()
   })
 })
 

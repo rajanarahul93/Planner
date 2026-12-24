@@ -96,11 +96,11 @@ export const useMoney = (month?: string) => {
 export function Chips({ chips, cur, day }: { chips: Chip[]; cur: string; day: string }) {
   const addExpense = useStore((s) => s.addExpense)
   return (
-    <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Quick add">
+    <div className="-mx-1 flex gap-2 px-1 py-1 max-sm:snap-x max-sm:overflow-x-auto max-sm:pr-10 max-sm:[mask-image:linear-gradient(90deg,#000_78%,transparent)] sm:flex-wrap" role="group" aria-label="Quick add, scrolls sideways on small screens">
       {chips.map((c, i) => (
         <button key={i} onClick={() => addExpense({ amount: c.amount, label: c.label, category: c.category, day })}
           aria-label={`Add ${c.label}, ${formatMoney(c.amount, cur)}`}
-          className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-[#cfdcbc] bg-white/80 px-3.5 text-sm font-semibold shadow-[0_1px_0_rgb(255_255_255),0_2px_6px_-2px_rgb(46_36_25/0.2)] transition-transform hover:-translate-y-px">
+          className="flex min-h-11 shrink-0 snap-start items-center gap-1.5 rounded-full border border-[#cfdcbc] bg-white/80 px-3.5 text-sm font-semibold shadow-[0_1px_0_rgb(255_255_255),0_2px_6px_-2px_rgb(46_36_25/0.2)] transition-transform hover:-translate-y-px">
           <span aria-hidden className="size-2 rounded-full" style={{ background: categoryOf(c.category).color }} />
           {c.label} <span className="num font-medium text-ink-soft">{formatMoney(c.amount, cur)}</span>
         </button>

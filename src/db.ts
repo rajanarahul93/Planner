@@ -2,6 +2,7 @@ import Dexie, { type Table, type Transaction } from 'dexie'
 import type { Entry, Habit } from './lib/habits'
 import type { Book } from './lib/library'
 import type { Expense } from './lib/money'
+import type { Goal, JournalRow, Note, Plan } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 
@@ -29,6 +30,10 @@ export class HearthDB extends Dexie {
   vision!: Table<VisionItem, string>
   photos!: Table<PhotoRow, string>
   prefs!: Table<SettingRow, string>
+  plans!: Table<Plan, string>
+  notes!: Table<Note, string>
+  journal!: Table<JournalRow, string>
+  goals!: Table<Goal, string>
   constructor(name = 'hearthbloom') {
     super(name)
     this.version(1).stores({
@@ -47,6 +52,8 @@ export class HearthDB extends Dexie {
     this.version(2).stores({ sleep: 'day', moods: 'day' }).upgrade(roles)
     // Phase 3: library, money, vision board. prefs holds undoable values (budgets, goal, current book, currency).
     this.version(3).stores({ books: 'id, status', expenses: 'id, month', vision: 'id, order', photos: 'id', prefs: 'key' }).upgrade(roles)
+    // Phase 4: calendar plans and tasks, notes, journal, goals. New tables only.
+    this.version(4).stores({ plans: 'id, day', notes: 'id', journal: 'day', goals: 'id' })
   }
 }
 

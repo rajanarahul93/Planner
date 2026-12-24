@@ -5,6 +5,8 @@ import { dayKey, splitByDay } from './lib/day'
 import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './lib/habits'
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
 import { budgetFor, budgetKey, DEFAULT_CHIPS, formatMoney, MAX_AMOUNT, monthOf, type Chip, type Expense } from './lib/money'
+import type { Capture } from './lib/capture'
+import { clampTimes, type Goal, type JournalRow, type Note, type Plan } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 
@@ -24,11 +26,15 @@ export interface Patch {
   vision?: Record<string, VisionItem | null>
   photos?: Record<string, PhotoRow | null>
   prefs?: Record<string, Pref | null>
+  plans?: Record<string, Plan | null>
+  notes?: Record<string, Note | null>
+  journal?: Record<string, JournalRow | null>
+  goals?: Record<string, Goal | null>
 }
 type TableName = keyof Patch
 
 /** Tables kept in state as id -> row maps (habits are a sorted list, timers a number map). */
-const ROWS = ['entries', 'sleep', 'moods', 'books', 'expenses', 'vision', 'photos', 'prefs'] as const
+const ROWS = ['entries', 'sleep', 'moods', 'books', 'expenses', 'vision', 'photos', 'prefs', 'plans', 'notes', 'journal', 'goals'] as const
 const TABLES: TableName[] = ['habits', 'timers', ...ROWS]
 const table = (t: TableName) => db[t] as unknown as Table<object, string>
 
@@ -46,6 +52,10 @@ interface State {
   vision: Record<string, VisionItem>
   photos: Record<string, PhotoRow>
   prefs: Record<string, Pref>
+  plans: Record<string, Plan>
+  notes: Record<string, Note>
+  journal: Record<string, JournalRow>
+  goals: Record<string, Goal>
   settings: Settings
   undoStack: Step[]
   toast: { id: number; label: string; undoable: boolean } | null
@@ -81,6 +91,17 @@ interface State {
   /** Swap places (order and board position) with the previous (-1) or next (1) polaroid. */
   swapVision: (id: string, dir: -1 | 1) => void
   bumpVision: (id: string, delta: number) => void
+  /** Create or update an event or task. Events need a day and times. Returns the id. */
+  savePlan: (p: Partial<Plan> & { title: string; kind: Plan['kind'] }) => string | null
+  /** Move or resize (same id in quick succession folds into one undo step); start null sends a task back to the tray. */
+  placePlan: (id: string, day: string, start: number | null, end?: number) => void
+  togglePlan: (id: string) => void
+  deletePlan: (id: string) => void
+  saveNote: (n: { id?: string; text: string; pinned?: boolean }) => void
+  /** Log a habit: check marks it done (never undone), count adds units, timer adds minutes. */
+  logHabit: (id: string, amount: number, now?: number) => void
+  /** Save everything a quick capture found, as one undo step. Returns how many were saved. */
+  capture: (items: Capture[], now?: number) => number
   undo: () => void
   saveHabit: (h: Omit<Habit, 'id' | 'order' | 'archived'> & { id?: string }) => void
   setArchived: (id: string, archived: boolean) => void
@@ -193,8 +214,8 @@ export const useStore = create<State>((set, get) => {
     })
 
   /** Apply in memory now, save in the background; on failure, show why and restore what is stored. */
-  const commit = (p: Patch, onFail: () => void) => {
-    const inverse = mem(p)
+  const commit = (p: Patch, onFail: () => void, pre?: Patch) => {
+    const inverse = pre ?? mem(p)
     const saved = persist(p, inverse).then(
       () => { channel?.postMessage(keysOf(p)); return true },
       async (err) => {
@@ -212,20 +233,42 @@ export const useStore = create<State>((set, get) => {
    * Apply a patch as one undo step. With `merge`, edits with the same key in quick succession
    * (dragging the sleep moon, typing a note) fold into the previous step, which keeps the oldest values.
    */
+  const join = (a: Patch, b: Patch) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((t) => [t, { ...a[t as TableName], ...b[t as TableName] }])) as Patch
+  /** While set, run() only applies to memory and collects; group() then saves it all as one undo step. */
+  let grouping: { inverse: Patch; after: Patch } | null = null
   const run = (label: string, p: Patch, merge?: string, window = 4000) => {
+    if (grouping) {
+      // the oldest value of each row is what undo restores; the newest is what gets saved
+      grouping.inverse = join(mem(p), grouping.inverse)
+      grouping.after = join(grouping.after, p)
+      return Promise.resolve(true)
+    }
     let step: Step | undefined
     const { inverse, saved } = commit(p, () => set((s) => ({ undoStack: s.undoStack.filter((x) => x !== step) })))
     const now = Date.now()
     set((s) => {
       const top = s.undoStack.at(-1)
       const fold = merge && top?.merge === merge && now - top.at < window
-      const join = (a: Patch, b: Patch) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((t) => [t, { ...a[t as TableName], ...b[t as TableName] }])) as Patch
       step = fold
         ? { label, merge, at: now, inverse: join(inverse, top.inverse), after: join(top.after, p) }
         : { label, merge, at: now, inverse, after: p }
       return { undoStack: [...s.undoStack.slice(fold ? 0 : -49, fold ? -1 : undefined), step], toast: { id: ++toastId, label, undoable: true } }
     })
     return saved
+  }
+
+  /** Run several actions as one undo step (a quick capture). */
+  const group = (name: string | (() => string), fn: () => void) => {
+    grouping = { inverse: {}, after: {} }
+    let g: { inverse: Patch; after: Patch }
+    try { fn() } finally { g = grouping; grouping = null }
+    if (!Object.keys(g.after).length) return false
+    const label = typeof name === 'string' ? name : name()
+    let step: Step | undefined
+    commit(g.after, () => set((s) => ({ undoStack: s.undoStack.filter((x) => x !== step) })), g.inverse)
+    step = { label, at: Date.now(), inverse: g.inverse, after: g.after }
+    set((s) => ({ undoStack: [...s.undoStack.slice(-49), step!], toast: { id: ++toastId, label, undoable: true } }))
+    return true
   }
 
   const countPatch = (h: Habit, value: number, day: string): Patch => {
@@ -279,6 +322,10 @@ export const useStore = create<State>((set, get) => {
     vision: {},
     photos: {},
     prefs: {},
+    plans: {},
+    notes: {},
+    journal: {},
+    goals: {},
     settings: { name: 'Rahul', time: 'auto' },
     undoStack: [],
     toast: null,
@@ -524,6 +571,90 @@ export const useStore = create<State>((set, get) => {
       if (!v) return
       const progress = Math.max(0, Math.min(100, v.progress + delta))
       if (progress !== v.progress) run(`${v.title}: ${progress}%`, { vision: { [id]: { ...v, progress } } }, `progress:${id}`)
+    },
+
+    // ---------- calendar, tasks, notes ----------
+    savePlan: (draft) => {
+      const old = draft.id ? get().plans[draft.id] : undefined
+      const id = old?.id ?? crypto.randomUUID()
+      const row: Plan = { ...old, ...draft, id, title: draft.title.trim().slice(0, 80) || (draft.kind === 'event' ? 'Event' : 'Task'), at: old?.at ?? Date.now() }
+      if (row.start != null) Object.assign(row, clampTimes(row.start, row.end ?? row.start + 60))
+      else { delete row.start; delete row.end }
+      if (row.kind === 'event' && (row.start == null || !row.day)) return null
+      if (!row.day) delete row.day
+      run(old ? `Saved ${row.title}` : row.kind === 'event' ? `Added ${row.title}` : `Task: ${row.title}`, { plans: { [id]: row } })
+      return id
+    },
+
+    placePlan: (id, day, start, end) => {
+      const p = get().plans[id]
+      if (!p) return
+      const row: Plan = { ...p, day }
+      if (start == null) {
+        if (p.kind === 'event') return
+        delete row.start; delete row.end
+      } else Object.assign(row, clampTimes(start, end ?? start + (p.start != null && p.end != null ? p.end - p.start : 60)))
+      if (same(row, p)) return
+      run(start == null ? `${p.title} back to the tray` : `Moved ${p.title}`, { plans: { [id]: row } }, `place:${id}`, 1500)
+    },
+
+    togglePlan: (id) => {
+      const p = get().plans[id]
+      if (p) run(p.done ? `${p.title} not done` : `Done: ${p.title}`, { plans: { [id]: { ...p, done: !p.done } } })
+    },
+
+    deletePlan: (id) => {
+      const p = get().plans[id]
+      if (p) run(`Deleted ${p.title}`, { plans: { [id]: null } })
+    },
+
+    saveNote: (n) => {
+      const old = n.id ? get().notes[n.id] : undefined
+      const text = n.text.trim().slice(0, 4000)
+      if (!text) return
+      const id = old?.id ?? crypto.randomUUID()
+      const now = Date.now()
+      run(old ? 'Note saved' : 'Note added', { notes: { [id]: { id, text, pinned: n.pinned ?? old?.pinned ?? false, at: old?.at ?? now, updated: now } } }, old ? `note:${id}` : undefined)
+    },
+
+    logHabit: (id, amount, now = Date.now()) => {
+      const h = get().habits.find((x) => x.id === id && !x.archived)
+      if (!h || !(amount > 0)) return
+      const day = dayKey(now)
+      const eid = entryId(h.id, day)
+      const cur = get().entries[eid]?.value ?? 0
+      if (h.type === 'check') { if (cur < 1) run(`${h.name} done`, { entries: { [eid]: { id: eid, habitId: h.id, day, value: 1 } } }) }
+      else if (h.type === 'count') get().addCount(h.id, Math.round(amount), now)
+      else run(`${h.name}: +${Math.round(amount)} min`, { entries: { [eid]: { id: eid, habitId: h.id, day, value: cur + Math.round(amount) * 60 } } })
+    },
+
+    capture: (items, now = Date.now()) => {
+      const s = get()
+      const today = dayKey(now)
+      let n = 0
+      group(() => `Saved ${n} ${n === 1 ? 'thing' : 'things'} from quick capture`, () => {
+        for (const it of items) {
+          const before = Object.keys(grouping!.after).length + JSON.stringify(grouping!.after).length
+          switch (it.kind) {
+            case 'event': s.savePlan({ kind: 'event', title: it.title, day: it.day, start: it.start, end: it.end }); break
+            case 'task': s.savePlan({ kind: 'task', title: it.title, ...(it.day ? { day: it.day } : {}) }); break
+            case 'expense': get().addExpense({ amount: it.amount, label: it.label, category: it.category, day: it.day }); break
+            case 'reading': {
+              const cid = currentBookId(get())
+              if (cid) get().logPages(cid, it.pages, now)
+              else { const h = readHabit(); if (h) get().addCount(h.id, it.pages, now) }
+              break
+            }
+            case 'water': { const h = get().habits.find((x) => x.role === 'water' && !x.archived); if (h) get().logHabit(h.id, it.glasses, now); break }
+            case 'sleep': get().setSleep(today, it.minutes); break
+            case 'mood': get().setMood(today, it.mood, it.note); break
+            case 'habit': get().logHabit(it.habitId, it.amount, now); break
+            case 'note': get().saveNote({ text: it.text }); break
+          }
+          if (Object.keys(grouping!.after).length + JSON.stringify(grouping!.after).length !== before) n++
+        }
+      })
+      return n
     },
 
     undo: () => {

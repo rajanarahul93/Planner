@@ -11,6 +11,7 @@ import { BreatheCard, MoodCard, SleepCard } from '../cards/DayCards'
 import { LibraryCard } from '../library/Library'
 import { MoneyCard } from '../money/Money'
 import { VisionCard } from '../vision/Vision'
+import { QuickCapture } from '../capture/QuickCapture'
 
 const actionText = (h: Habit, p: number, running: boolean) =>
   h.type === 'check' ? (p >= 1 ? 'Press to mark not done' : 'Press to mark done')
@@ -53,6 +54,7 @@ export function Today() {
         plants={views.map((x) => ({ id: x.habit.id, name: x.habit.name, color: x.habit.color, p: x.p, label: x.label, action: x.action }))}
         onPlant={(id) => tap(id)} onAdd={() => setEditing('new')}
       />
+      <QuickCapture />
       <div className="grid grid-cols-1 gap-4 md:gap-6">
         <HabitsCard views={views} onTap={(id) => tap(id)} onEdit={setEditing} onAdd={() => setEditing('new')} onManage={() => setManaging(true)} />
       </div>
