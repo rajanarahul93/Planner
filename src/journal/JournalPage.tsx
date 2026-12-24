@@ -4,10 +4,12 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDays, parseDay, type DayKey } from '../lib/day'
 import { useToday } from '../lib/hooks'
 import { MOODS } from '../lib/wellbeing'
+import { Face } from '../cards/DayCards'
+
+const MOOD_COLOR = Object.fromEntries(MOODS.map((m) => [m.mood, m.color])) as Record<number, string>
 import { useStore } from '../store'
 
 const LINE = 32 // px between ruled lines; the text sits on them
-const MOOD_COLOR: Record<number, string> = { 1: '#c98b8b', 2: '#d9b48f', 3: '#e7d9a6', 4: '#a9cf9b', 5: '#7fbf8a' }
 const draftKey = (day: DayKey) => `hb:journal-draft:${day}`
 const longDay = (d: DayKey) => parseDay(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -156,15 +158,16 @@ function MonthGrid({ month, day, today, onPick, onMonth }: { month: string; day:
                 aria-label={`${longDay(d)}${mood ? `, mood ${MOODS.find((x) => x.mood === mood)?.label}` : ''}${wrote ? ', has an entry' : ''}`}
                 className={`relative grid aspect-square w-full min-h-11 place-items-center rounded-xl text-sm font-medium disabled:opacity-35 ${d === day ? 'ring-2 ring-accent ring-offset-2 ring-offset-card' : ''} ${d === today ? 'font-bold' : ''}`}
                 style={{ background: mood ? MOOD_COLOR[mood] : 'rgb(46 36 25 / 0.05)', boxShadow: mood ? 'inset 1px 1px 0 rgb(255 255 255 / 0.6)' : undefined }}>
-                <span className="num">{i + 1}</span>
-                {wrote && <span aria-hidden className="absolute bottom-1 size-1.5 rounded-full bg-ink/60" />}
+                <span className="num absolute top-1 left-1.5 text-[12px] leading-none">{i + 1}</span>
+                {mood && <span aria-hidden className="mt-2 block size-[55%] max-w-7"><Face mood={mood as 1 | 2 | 3 | 4 | 5} /></span>}
+                {wrote && <span aria-hidden className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-ink/60" />}
               </button>
             </li>
           )
         })}
       </ol>
       <ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-soft" aria-label="Mood colours">
-        {MOODS.map((x) => <li key={x.mood} className="flex items-center gap-1"><span aria-hidden className="size-3 rounded" style={{ background: MOOD_COLOR[x.mood] }} />{x.label}</li>)}
+        {MOODS.map((x) => <li key={x.mood} className="flex items-center gap-1"><span aria-hidden className="size-4"><Face mood={x.mood} /></span>{x.label}</li>)}
         <li className="flex items-center gap-1"><span aria-hidden className="size-1.5 rounded-full bg-ink/60" />Entry written</li>
       </ul>
     </section>

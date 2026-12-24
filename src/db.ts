@@ -2,19 +2,20 @@ import Dexie, { type Table, type Transaction } from 'dexie'
 import type { Entry, Habit } from './lib/habits'
 import type { Book } from './lib/library'
 import type { Expense } from './lib/money'
-import type { Goal, JournalRow, Note, Plan } from './lib/plans'
+import type { Goal, JournalRow, Note, Plan, ResetRow } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 
 export interface TimerRow { habitId: string; startedAt: number }
 export interface SettingRow { key: string; value: unknown }
 
-/** Upgrades give older habits their card roles (first match each): water and meditate in v2, read in v3. */
+/** Upgrades give older habits their card roles (first match each): water and meditate in v2, read in v3, journal in v5. */
 export const assignRoles = (h: Habit, taken: Set<string>) => {
   if (h.role) { taken.add(h.role); return }
   const role = h.type === 'count' && /water/i.test(h.name) ? 'water'
     : h.type === 'timer' && /meditat/i.test(h.name) ? 'meditate'
-    : h.type === 'count' && /read/i.test(h.name) ? 'read' : undefined
+    : h.type === 'count' && /read/i.test(h.name) ? 'read'
+    : h.type === 'check' && /journal/i.test(h.name) ? 'journal' : undefined
   if (role && !taken.has(role)) { h.role = role; taken.add(role) }
 }
 
@@ -34,6 +35,7 @@ export class HearthDB extends Dexie {
   notes!: Table<Note, string>
   journal!: Table<JournalRow, string>
   goals!: Table<Goal, string>
+  resets!: Table<ResetRow, string>
   constructor(name = 'hearthbloom') {
     super(name)
     this.version(1).stores({
@@ -54,6 +56,8 @@ export class HearthDB extends Dexie {
     this.version(3).stores({ books: 'id, status', expenses: 'id, month', vision: 'id, order', photos: 'id', prefs: 'key' }).upgrade(roles)
     // Phase 4: calendar plans and tasks, notes, journal, goals. New tables only.
     this.version(4).stores({ plans: 'id, day', notes: 'id', journal: 'day', goals: 'id' })
+    // Phase 4, later: weekly resets; the Journal habit gets its role so writing a page ticks it.
+    this.version(5).stores({ resets: 'week' }).upgrade(roles)
   }
 }
 

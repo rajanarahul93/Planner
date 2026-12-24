@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, GripVertical, Pencil, X } from 'lucide-react'
-import { HABIT_COLORS, type Habit, type HabitType } from '../lib/habits'
+import { dayKey } from '../lib/day'
+import { entryId, HABIT_COLORS, type Habit, type HabitType } from '../lib/habits'
 import { useStore } from '../store'
 import { HABIT_ICONS, iconFor } from '../ui/icons'
 
@@ -39,6 +40,9 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
   const [unit, setUnit] = useState(habit?.unit ?? '')
   const [icon, setIcon] = useState(habit?.icon ?? 'leaf')
   const [color, setColor] = useState(habit?.color ?? 'sage')
+  const setToday = useStore((s) => s.setToday)
+  const todayValue = useStore((s) => (habit ? s.entries[entryId(habit.id, dayKey())]?.value ?? 0 : 0))
+  const [fix, setFix] = useState(String(habit?.type === 'timer' ? Math.round(todayValue / 60) : todayValue))
   const close = (e?: Element | null) => (e ?? document.querySelector('dialog[open]'))?.closest('dialog')?.close()
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -83,6 +87,17 @@ export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => 
                 <input className={field} value={unit} maxLength={16} onChange={(e) => setUnit(e.target.value)} placeholder="glasses, pages…" />
               </label>
             )}
+          </div>
+        )}
+        {habit && habit.type !== 'check' && habit.type === type && (
+          <div className="rounded-2xl bg-paper-2/60 p-3">
+            <label htmlFor="fix-today" className="block text-sm font-semibold">Today so far {habit.type === 'timer' ? '(minutes)' : habit.unit ? `(${habit.unit})` : ''}</label>
+            <p className="text-xs text-ink-soft">{habit.role === 'read' ? 'Correct a mistake here. Your current book moves by the same number of pages.' : 'Correct a mistake here, up or down.'}</p>
+            <div className="mt-2 flex gap-2">
+              <input id="fix-today" className={`${field} w-28`} type="number" inputMode="numeric" min={0} max={habit.type === 'timer' ? 1440 : 99999} value={fix} onChange={(e) => setFix(e.target.value)} />
+              <button type="button" onClick={() => setToday(habit.id, Number(fix))} disabled={fix === '' || Number(fix) < 0 || Number(fix) === (habit.type === 'timer' ? Math.round(todayValue / 60) : todayValue)}
+                className="h-12 rounded-full border border-line px-4 font-semibold disabled:opacity-40">Set today</button>
+            </div>
           </div>
         )}
         <fieldset>

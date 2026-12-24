@@ -207,7 +207,7 @@ describe('two tabs', () => {
     expect(bookNamed('Shared Book').page).toBe(60) // and this tab now shows the latest
     expect(S().toast?.label).toBe(CONFLICT_TEXT)
 
-    // Undo can't roll back over another tab's newer change either.
+    // Undo over another tab's newer pages takes back only this step's 10, keeping theirs.
     S().logPages(b.id, 10)
     await settle()
     await db.books.put({ ...bookNamed('Shared Book'), page: 100 })
@@ -215,8 +215,8 @@ describe('two tabs', () => {
     await settle(80)
     S().undo()
     await settle()
-    expect((await db.books.get(b.id))?.page).toBe(100)
-    expect(S().toast?.label).toMatch(/Can't undo/)
+    expect((await db.books.get(b.id))?.page).toBe(90)
+    expect(S().toast?.label).toMatch(/^Undid/)
     other.close()
   })
 

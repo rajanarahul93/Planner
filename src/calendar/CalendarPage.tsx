@@ -154,10 +154,12 @@ export default function CalendarPage() {
   const nowMin = new Date(now).getHours() * 60 + new Date(now).getMinutes()
 
   useEffect(() => { if (params.get('day')) setParams({}, { replace: true }) }, [params, setParams])
-  // open on the waking day: an hour before now when today is in view and it's daytime, else 7am
+  // open at the now line when today is in view; otherwise at the first event (or 7am)
+  const starts = blocks.flat().map((b) => b.start)
+  const firstStart = starts.length ? Math.min(...starts) : 7 * 60
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = (shown.includes(today) && nowMin > 8 * 60 ? nowMin - 60 : 7 * 60) * PX
-  }, [phone]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (scroller.current) scroller.current.scrollTop = Math.max(0, (shown.includes(today) ? nowMin - 60 : firstStart - 30)) * PX
+  }, [phone, anchor]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!placed) return; const id = setTimeout(() => setPlaced(null), 500); return () => clearTimeout(id) }, [placed])
 
   /** Day and snapped minute under a point, from the columns' live positions. */
@@ -341,8 +343,8 @@ export default function CalendarPage() {
             </div>
           </div>
           {empty && (
-            <div className="pointer-events-none absolute inset-x-0 top-1/2 z-10 mx-auto w-fit max-w-[80%] -translate-y-1/2 rounded-2xl bg-card/95 px-5 py-4 text-center shadow-soft">
-              <p className="font-serif text-2xl">{phone ? 'Nothing planned today' : 'A clear week'}</p>
+            <div className="pointer-events-none absolute top-1/2 right-3 left-[64px] z-10 mx-auto w-fit -translate-y-1/2 rounded-2xl bg-card/95 px-5 py-4 text-center shadow-soft">
+              <p className="font-serif text-2xl">{phone ? (anchor === today ? 'Nothing planned today' : 'Nothing planned') : 'A clear week'}</p>
               <p className="text-sm text-ink-soft">{phone ? 'Add an event, or put a task on this day.' : 'Add an event, double-click a time, or drag a task in from the tray.'}</p>
             </div>
           )}

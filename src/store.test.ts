@@ -30,7 +30,7 @@ describe('upgrading older databases', () => {
 
     const v2 = new HearthDB('phase1-copy')
     await v2.open()
-    expect(v2.verno).toBe(4)
+    expect(v2.verno).toBe(5)
     const after = await v2.habits.orderBy('order').toArray()
     expect(after.map((h) => [h.id, h.name, h.archived, h.role])).toEqual([
       ['w', 'Drink water', false, 'water'], ['m', 'Meditate', false, 'meditate'], ['m2', 'Meditate again', false, undefined], ['r', 'Read', true, 'read'],
@@ -65,7 +65,7 @@ describe('upgrading older databases', () => {
 
     const v3 = new HearthDB('phase2-copy')
     await v3.open()
-    expect(v3.verno).toBe(4)
+    expect(v3.verno).toBe(5)
     expect((await v3.habits.orderBy('order').toArray()).map((h) => [h.id, h.role])).toEqual([['w', 'water'], ['r', 'read']])
     expect((await v3.entries.get('r|2026-12-20'))?.value).toBe(14)
     expect(await v3.sleep.get('2026-12-20')).toEqual({ day: '2026-12-20', minutes: 465 })
@@ -94,7 +94,7 @@ describe('upgrading older databases', () => {
 
     const v4 = new HearthDB('phase3-copy')
     await v4.open()
-    expect(v4.verno).toBe(4)
+    expect(v4.verno).toBe(5)
     expect(await v4.books.get('b')).toEqual(book)
     expect(await v4.expenses.get('e')).toEqual(expense)
     expect(await v4.vision.get('v')).toEqual(vision)
@@ -104,6 +104,38 @@ describe('upgrading older databases', () => {
     await v4.journal.put({ day: '2026-12-20', text: 'Hi', good: [], updated: 1 })
     expect(await v4.journal.count()).toBe(1)
     v4.close()
+  })
+
+  it('v4 (phase 4): keeps plans, notes, journal and goals; adds resets; tags the Journal habit', async () => {
+    const v4 = new Dexie('phase4-copy')
+    v4.version(1).stores({ habits: 'id, order', entries: 'id, habitId, day', timers: 'habitId', settings: 'key' })
+    v4.version(2).stores({ sleep: 'day', moods: 'day' })
+    v4.version(3).stores({ books: 'id, status', expenses: 'id, month', vision: 'id, order', photos: 'id', prefs: 'key' })
+    v4.version(4).stores({ plans: 'id, day', notes: 'id', journal: 'day', goals: 'id' })
+    await v4.open()
+    const plan = { id: 'p', kind: 'event', title: 'Dentist', day: '2026-12-29', start: 900, end: 960, at: 1 }
+    const page = { day: '2026-12-20', text: 'Rainy Sunday.', good: ['Soup', '', ''], updated: 1 }
+    await v4.table('habits').bulkPut([
+      { id: 'j', name: 'Evening journal', icon: 'notebook-pen', color: 'rose', type: 'check', target: 1, order: 0, archived: false },
+      { id: 'w', name: 'Water', icon: 'glass-water', color: 'sky', type: 'count', target: 8, order: 1, archived: false, role: 'water' },
+    ])
+    await v4.table('plans').put(plan)
+    await v4.table('notes').put({ id: 'n', text: 'Buy a lamp', pinned: true, at: 1, updated: 1 })
+    await v4.table('journal').put(page)
+    await v4.table('goals').put({ id: 'g', title: 'Run a 10K', steps: [], at: 1, order: 0 })
+    v4.close()
+
+    const v5 = new HearthDB('phase4-copy')
+    await v5.open()
+    expect(v5.verno).toBe(5)
+    expect(await v5.plans.get('p')).toEqual(plan)
+    expect(await v5.journal.get('2026-12-20')).toEqual(page)
+    expect((await v5.notes.get('n'))?.pinned).toBe(true)
+    expect((await v5.goals.get('g'))?.title).toBe('Run a 10K')
+    expect((await v5.habits.orderBy('order').toArray()).map((h) => [h.id, h.role])).toEqual([['j', 'journal'], ['w', 'water']])
+    await v5.resets.put({ week: '2026-12-21', step: 1, well: '', wait: [], next: '', moved: {}, updated: 1 })
+    expect(await v5.resets.count()).toBe(1)
+    v5.close()
   })
 })
 

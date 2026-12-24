@@ -137,3 +137,80 @@ describe('journal', () => {
     expect(await S().saveJournal(day, 'mine, more\n\nfrom the other tab', [])).toBe(true)
   })
 })
+
+describe('undo after another tab changed things', () => {
+  it('a capture is undone even after the other tab tapped Read: counts subtract, other rows go back, edited ones are named', async () => {
+    S().saveBook({ title: 'Undo Book', author: '', pages: 300, status: 'reading' })
+    const book = Object.values(S().books).find((b) => b.title === 'Undo Book')!
+    const read = S().habits.find((h) => h.role === 'read')!
+    const r0 = entry('read'), w0 = entry('water')
+    S().capture(items('lunch with Asha fri 1pm, spent 300 on books, read 20 pages, 2 glasses of water, feeling okay, note: call the plumber'))
+    await settle()
+    const plan = Object.values(S().plans).find((p) => p.title === 'Lunch with Asha')!
+    // the other tab taps Read (+1 to the habit and the book) and renames the event, then announces it
+    const eid = entryId(read.id, today)
+    await db.entries.put({ ...S().entries[eid], value: r0 + 21 })
+    await db.books.put({ ...S().books[book.id], page: 21, log: { [today]: 21 } })
+    await db.plans.put({ ...plan, title: 'Lunch with Asha and Ben' })
+    const other = new BroadcastChannel('hearthbloom')
+    other.postMessage({ entries: [eid], books: [book.id], plans: [plan.id] })
+    await settle(80)
+    S().undo()
+    await settle()
+    expect(entry('read')).toBe(r0 + 1) // their tap stays
+    expect(S().books[book.id].page).toBe(1)
+    expect(entry('water')).toBe(w0)
+    expect(Object.values(S().expenses).some((e) => e.amount === 30000)).toBe(false)
+    expect(S().moods[today]).toBeUndefined()
+    expect(S().plans[plan.id]?.title).toBe('Lunch with Asha and Ben') // changed elsewhere: kept
+    expect(S().toast?.label).toMatch(/except "Lunch with Asha and Ben"/)
+    expect((await db.books.get(book.id))?.page).toBe(1)
+    other.close()
+    S().deletePlan(plan.id); S().deleteBook(book.id)
+    S().addCount(read.id, -1)
+  })
+})
+
+describe('correcting today', () => {
+  it('a count goes down; Read moves the current book by the same pages; a timer is set in minutes; undo restores', () => {
+    S().saveBook({ title: 'Fix Book', author: '', pages: 100, status: 'reading' })
+    const book = Object.values(S().books).find((b) => b.title === 'Fix Book')!
+    const read = S().habits.find((h) => h.role === 'read')!
+    S().logPages(book.id, 30)
+    const r = entry('read')
+    S().setToday(read.id, r - 12)
+    expect(entry('read')).toBe(r - 12)
+    expect(S().books[book.id].page).toBe(18)
+    S().undo()
+    expect([entry('read'), S().books[book.id].page]).toEqual([r, 30])
+    const med = S().habits.find((h) => h.role === 'meditate')!
+    S().setToday(med.id, 25)
+    expect(S().entries[entryId(med.id, today)]?.value).toBe(1500)
+    S().setToday(med.id, 0)
+    expect(S().entries[entryId(med.id, today)]).toBeUndefined()
+    S().undo(); S().undo()
+    S().deleteBook(book.id)
+  })
+})
+
+describe('journal and the Journal habit', () => {
+  it('writing ticks it, one undo reverses both; clearing unticks only a tick the writing made', async () => {
+    const j = S().habits.find((h) => h.role === 'journal')!
+    const day = '2026-12-10'
+    const done = () => !!S().entries[entryId(j.id, day)]
+    expect(done()).toBe(false)
+    await S().saveJournal(day, 'A page', [])
+    expect(done()).toBe(true)
+    S().undo()
+    expect([done(), S().journal[day]]).toEqual([false, undefined])
+    await S().saveJournal(day, 'Again', [])
+    await settle(); await S().saveJournal(day, '', ['', '', ''])
+    expect(done()).toBe(false)
+    // ticked by hand first: clearing the page leaves it ticked
+    const d2 = '2026-12-11'
+    S().tap(j.id, new Date(2026, 11, 11, 9).getTime())
+    await S().saveJournal(d2, 'Hand ticked', [])
+    await S().saveJournal(d2, '', [])
+    expect(!!S().entries[entryId(j.id, d2)]).toBe(true)
+  })
+})

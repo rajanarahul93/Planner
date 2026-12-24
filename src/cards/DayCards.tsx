@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useReducedMotion } from 'motion/react'
 import { ChevronDown, Pause, Play, X } from 'lucide-react'
 import { parseDay } from '../lib/day'
@@ -303,23 +303,24 @@ export function BreatheCard() {
 // ---------- Mood ----------
 
 const FACE = {
-  1: { skin: '#a9bdd2', cheek: null },
-  2: { skin: '#c3b4e0', cheek: null },
-  3: { skin: '#f1d68f', cheek: null },
-  4: { skin: '#f6bb83', cheek: '#ef8f72' },
-  5: { skin: '#f8a46f', cheek: '#e8705e' },
+  1: { skin: MOODS[0].color, cheek: null },
+  2: { skin: MOODS[1].color, cheek: null },
+  3: { skin: MOODS[2].color, cheek: null },
+  4: { skin: MOODS[3].color, cheek: '#ef8f72' },
+  5: { skin: MOODS[4].color, cheek: '#e8705e' },
 } as const
 
-function Face({ mood }: { mood: 1 | 2 | 3 | 4 | 5 }) {
+export function Face({ mood }: { mood: 1 | 2 | 3 | 4 | 5 }) {
   const f = FACE[mood]
+  const gid = `face${useId().replace(/:/g, '')}`
   const ink = '#3a2a22'
   return (
     <svg viewBox="0 0 48 48" className="size-full" aria-hidden>
       <defs>
-        <radialGradient id={`face${mood}`} cx="0.36" cy="0.3" r="0.8"><stop offset="0" stopColor="#fff" stopOpacity="0.6" /><stop offset="0.45" stopColor={f.skin} /><stop offset="1" stopColor={f.skin} /></radialGradient>
+        <radialGradient id={gid} cx="0.36" cy="0.3" r="0.8"><stop offset="0" stopColor="#fff" stopOpacity="0.6" /><stop offset="0.45" stopColor={f.skin} /><stop offset="1" stopColor={f.skin} /></radialGradient>
       </defs>
       <ellipse cx="24" cy="44.5" rx="13" ry="2" fill="#2e2419" opacity="0.12" />
-      <circle cx="24" cy="23" r="20" fill={`url(#face${mood})`} />
+      <circle cx="24" cy="23" r="20" fill={`url(#${gid})`} />
       <circle cx="24" cy="23" r="20" fill="none" stroke={ink} strokeOpacity="0.12" />
       {f.cheek && <><ellipse cx="13" cy="28" rx="4" ry="2.6" fill={f.cheek} opacity="0.55" /><ellipse cx="35" cy="28" rx="4" ry="2.6" fill={f.cheek} opacity="0.55" /></>}
       <g stroke={ink} strokeWidth="2.2" strokeLinecap="round" fill="none">

@@ -69,10 +69,11 @@ export const minuteEnds = (start: number, end: number, busy: [number, number][])
   return out
 }
 
+/** One colour per mood, used by the faces, the journal month and the year view. */
 export const MOODS = [
-  { mood: 1, label: 'Rough' },
-  { mood: 2, label: 'Low' },
-  { mood: 3, label: 'Okay' },
-  { mood: 4, label: 'Good' },
-  { mood: 5, label: 'Great' },
+  { mood: 1, label: 'Rough', color: '#a9bdd2' },
+  { mood: 2, label: 'Low', color: '#c3b4e0' },
+  { mood: 3, label: 'Okay', color: '#f1d68f' },
+  { mood: 4, label: 'Good', color: '#f6bb83' },
+  { mood: 5, label: 'Great', color: '#f8a46f' },
 ] as const

@@ -6,7 +6,7 @@ import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
 import { budgetFor, budgetKey, DEFAULT_CHIPS, formatMoney, MAX_AMOUNT, monthOf, type Chip, type Expense } from './lib/money'
 import type { Capture } from './lib/capture'
-import { clampTimes, type Goal, type JournalRow, type Note, type Plan } from './lib/plans'
+import { clampTimes, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 
@@ -30,11 +30,12 @@ export interface Patch {
   notes?: Record<string, Note | null>
   journal?: Record<string, JournalRow | null>
   goals?: Record<string, Goal | null>
+  resets?: Record<string, ResetRow | null>
 }
 type TableName = keyof Patch
 
 /** Tables kept in state as id -> row maps (habits are a sorted list, timers a number map). */
-const ROWS = ['entries', 'sleep', 'moods', 'books', 'expenses', 'vision', 'photos', 'prefs', 'plans', 'notes', 'journal', 'goals'] as const
+const ROWS = ['entries', 'sleep', 'moods', 'books', 'expenses', 'vision', 'photos', 'prefs', 'plans', 'notes', 'journal', 'goals', 'resets'] as const
 const TABLES: TableName[] = ['habits', 'timers', ...ROWS]
 const table = (t: TableName) => db[t] as unknown as Table<object, string>
 
@@ -56,6 +57,7 @@ interface State {
   notes: Record<string, Note>
   journal: Record<string, JournalRow>
   goals: Record<string, Goal>
+  resets: Record<string, ResetRow>
   settings: Settings
   undoStack: Step[]
   toast: { id: number; label: string; undoable: boolean } | null
@@ -65,6 +67,8 @@ interface State {
   tap: (habitId: string, now?: number) => void
   /** Count habits only: add (or with a negative delta, remove) units today, never below 0. The Read habit also moves the current book. */
   addCount: (habitId: string, delta: number, now?: number) => void
+  /** Correct today's total for a count (in its unit) or timer (in minutes) habit. Read also moves the current book. */
+  setToday: (habitId: string, value: number, now?: number) => void
   setSleep: (day: string, minutes: number | null) => void
   setMood: (day: string, mood: number | null, note?: string) => void
   /**
@@ -120,6 +124,38 @@ let loading: Promise<void> | undefined
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const keysOf = (p: Patch) => Object.fromEntries(Object.entries(p).filter(([, r]) => r).map(([t, r]) => [t, Object.keys(r!)])) as Record<TableName, string[]>
 class Conflict extends Error {}
+
+/**
+ * Undo for a row another tab changed since: counts subtract what the step added; anything else can't
+ * be undone safely (undefined). `now`, `after`, `before` are the row as held, as the step left it, and before it.
+ */
+const rebase = (t: TableName, now: unknown, after: unknown, before: unknown): unknown => {
+  if (now == null || after == null) return undefined
+  if (t === 'entries') {
+    const n = now as Entry, d = (after as Entry).value - ((before as Entry | null)?.value ?? 0)
+    const value = Math.max(0, n.value - d)
+    return value ? { ...n, value } : null
+  }
+  if (t === 'books' && before != null) {
+    const n = now as Book, a = after as Book, b = before as Book
+    const log = { ...n.log }
+    for (const day of new Set([...Object.keys(a.log), ...Object.keys(b.log)])) {
+      const v = Math.max(0, (log[day] ?? 0) - ((a.log[day] ?? 0) - (b.log[day] ?? 0)))
+      if (v) log[day] = v; else delete log[day]
+    }
+    const page = Math.min(n.pages, Math.max(0, n.page - (a.page - b.page)))
+    // finishing the book was part of this step: unfinish it too
+    const status = a.status !== b.status && n.status === a.status && page < n.pages ? b.status : n.status
+    return { ...n, page, log, status, finishedOn: status === n.status ? n.finishedOn : b.finishedOn }
+  }
+  return undefined
+}
+const nameOf = (t: TableName, row: unknown): string => {
+  const r = (row ?? {}) as Record<string, unknown>
+  const named = (r.title ?? r.name ?? r.label) as string | undefined
+  const kind: Record<string, string> = { sleep: 'sleep', moods: 'the mood', journal: 'the journal entry', notes: 'a note', prefs: 'a setting', timers: 'a timer', photos: 'a photo', entries: 'a habit' }
+  return named ? `"${named}"` : kind[t] ?? t
+}
 
 export const CONFLICT_TEXT = 'That was changed in another tab, so nothing was overwritten. You are seeing the latest now.'
 const failText = (err: unknown) => {
@@ -328,6 +364,7 @@ export const useStore = create<State>((set, get) => {
     notes: {},
     journal: {},
     goals: {},
+    resets: {},
     settings: { name: 'Rahul', time: 'auto' },
     undoStack: [],
     toast: null,
@@ -396,6 +433,21 @@ export const useStore = create<State>((set, get) => {
         else if (r.moved) label += ` · ${b.title} p. ${r.book.page}`
       }
       run(label, p)
+    },
+
+    setToday: (habitId, value, now = Date.now()) => {
+      const h = get().habits.find((x) => x.id === habitId)
+      if (!h || !Number.isFinite(value) || value < 0) return
+      const day = dayKey(now)
+      const id = entryId(h.id, day)
+      if (h.type === 'count') return get().addCount(h.id, Math.round(Math.min(value, 99999)) - (get().entries[id]?.value ?? 0), now)
+      if (h.type !== 'timer') return
+      // a running timer is stopped first, so the corrected total is what stays
+      const p = stopTimer(h, now)
+      const secs = Math.round(Math.min(value, 24 * 60)) * 60
+      const cur = (p.entries?.[id] as Entry | undefined)?.value ?? get().entries[id]?.value ?? 0
+      if (secs === cur && !p.timers) return
+      run(`${h.name} today: ${Math.round(secs / 60)} min`, { ...p, entries: { ...p.entries, [id]: secs ? { id, habitId: h.id, day, value: secs } : null } })
     },
 
     setSleep: (day, minutes) => {
@@ -597,7 +649,9 @@ export const useStore = create<State>((set, get) => {
         delete row.start; delete row.end
       } else Object.assign(row, clampTimes(start, end ?? start + (p.start != null && p.end != null ? p.end - p.start : 60)))
       if (same(row, p)) return
-      run(start == null ? `${p.title} back to the tray` : `Moved ${p.title}`, { plans: { [id]: row } }, `place:${id}`, 1500)
+      const resized = p.start != null && row.start === p.start && row.day === p.day && row.end !== p.end
+      const label = start == null ? `${p.title} back to the tray` : resized ? `Changed length of ${p.title}` : p.start == null ? `Scheduled ${p.title}` : `Moved ${p.title}`
+      run(label, { plans: { [id]: row } }, `place:${id}`, 1500)
     },
 
     togglePlan: (id) => {
@@ -616,8 +670,15 @@ export const useStore = create<State>((set, get) => {
       const old = get().journal[day]
       if (old && old.text === row.text && same(old.good, row.good)) return Promise.resolve(true)
       const empty = !row.text.trim() && row.good.every((g) => !g.trim())
+      // writing a page ticks the Journal habit for that day; clearing it unticks only a tick it made
+      const h = get().habits.find((x) => x.role === 'journal' && !x.archived && x.type === 'check')
+      const eid = h ? entryId(h.id, day) : ''
+      const done = !!(h && get().entries[eid]?.value)
+      const p: Patch = { journal: { [day]: empty ? null : { ...row, ticked: old?.ticked || (!done && !!h) || undefined } } }
+      if (h && !empty && !done) p.entries = { [eid]: { id: eid, habitId: h.id, day, value: 1 } }
+      if (h && empty && old?.ticked && done) p.entries = { [eid]: null }
       // typing folds into one undo step per day while you keep writing; no toast for every pause
-      return run('Journal edited', { journal: { [day]: empty ? null : row } }, `journal:${day}`, 60_000, false)
+      return run(p.entries ? (empty ? `Cleared the page; ${h!.name} un-done` : `${h!.name} done`) : 'Journal edited', p, `journal:${day}`, 60_000, !!p.entries)
     },
 
     saveNote: (n) => {
@@ -673,11 +734,23 @@ export const useStore = create<State>((set, get) => {
       const top = get().undoStack.at(-1)
       if (!top) return
       set((s) => ({ undoStack: s.undoStack.slice(0, -1) }))
-      // Only undo if nothing has changed these rows since (another tab may have): never overwrite newer work.
-      const untouched = (Object.keys(top.after) as TableName[]).every((t) => Object.entries(top.after[t] ?? {}).every(([id, row]) => same(held(t, id), row)))
-      if (!untouched) return set({ toast: { id: ++toastId, label: `Can't undo "${top.label}": it was changed in another tab since. Nothing was overwritten.`, undoable: false } })
-      commit(top.inverse, () => {})
-      set({ toast: { id: ++toastId, label: `Undid: ${top.label}`, undoable: false } })
+      // Rows nobody changed since go back as they were. Counts changed since (another tab tapped Read)
+      // take back only what this step added. Anything else changed since is left alone and named.
+      const p: Patch = {}
+      const skipped: string[] = []
+      for (const t of Object.keys(top.after) as TableName[]) {
+        for (const [id, after] of Object.entries(top.after[t] ?? {})) {
+          const now = held(t, id)
+          const before = (top.inverse[t] as Record<string, unknown> | undefined)?.[id] ?? null
+          const row = same(now, after) ? before : rebase(t, now, after, before)
+          if (row === undefined) skipped.push(t === 'entries' ? `"${get().habits.find((h) => h.id === ((now ?? after) as Entry).habitId)?.name}"` : nameOf(t, now ?? after ?? before))
+          else ((p as Record<string, Record<string, unknown>>)[t] ??= {})[id] = row
+        }
+      }
+      if (!Object.keys(p).length) return set({ toast: { id: ++toastId, label: `Can't undo "${top.label}": it was changed in another tab since. Nothing was overwritten.`, undoable: false } })
+      commit(p, () => {})
+      const list = [...new Set(skipped)]
+      set({ toast: { id: ++toastId, label: list.length ? `Undid "${top.label}", except ${list.join(', ')}, which changed in another tab since` : `Undid: ${top.label}`, undoable: false } })
     },
 
     saveHabit: (draft) => {

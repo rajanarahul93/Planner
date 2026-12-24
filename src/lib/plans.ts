@@ -13,7 +13,10 @@ export interface Plan {
   at: number
 }
 export interface Note { id: string; text: string; pinned: boolean; at: number; updated: number }
-export interface JournalRow { day: DayKey; text: string; good: string[]; updated: number }
+/** `ticked`: writing this page ticked the Journal habit, so clearing the page unticks it. */
+export interface JournalRow { day: DayKey; text: string; good: string[]; updated: number; ticked?: boolean }
+/** A weekly reset, keyed by the Monday of its week. `step` is where to resume (0-3); `done` once finished. */
+export interface ResetRow { week: DayKey; step: number; well: string; wait: string[]; next: string; moved: Record<string, 'move' | 'keep' | 'drop'>; done?: number; updated: number }
 export interface GoalStep { id: string; text: string; done: boolean }
 export interface Goal { id: string; title: string; target?: DayKey; steps: GoalStep[]; at: number; order: number }
 
