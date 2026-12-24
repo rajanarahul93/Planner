@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
-import { Ellipsis, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Ellipsis, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
@@ -10,10 +10,12 @@ import { Today } from './Today'
 const LibraryPage = lazy(() => import('../library/LibraryPage'))
 const MoneyPage = lazy(() => import('../money/MoneyPage'))
 const VisionPage = lazy(() => import('../vision/VisionPage'))
+const CalendarPage = lazy(() => import('../calendar/CalendarPage'))
 
 // Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
 const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
   { to: '/app', label: 'Today', icon: Sun, tab: 1 },
+  { to: '/app/calendar', label: 'Calendar', icon: CalendarDays, tab: 2 },
   { to: '/app/library', label: 'Library', icon: LibraryBig },
   { to: '/app/money', label: 'Money', icon: Wallet, tab: 4 },
   { to: '/app/vision', label: 'Vision', icon: Sparkles },
@@ -120,7 +122,7 @@ export function AppShell() {
       <nav aria-label="Main" className="fixed inset-y-3 left-3 z-30 flex w-14 flex-col items-center gap-2 overflow-y-auto rounded-[22px] bg-card/90 py-3 shadow-soft backdrop-blur-md max-md:hidden">
         <div className="mb-3"><Logo size={34} /></div>
         {NAV.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/app'} title={label} className={link(true)}>
+          <NavLink key={to} to={to} end={to === '/app'} title={label} className={link(true)} data-fly={label.toLowerCase()}>
             <Icon size={22} aria-hidden /><span className="sr-only">{label}</span>
           </NavLink>
         ))}
@@ -128,7 +130,7 @@ export function AppShell() {
       {/* phones: four tabs and More */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-line bg-card/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">
         {TABS.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end={to === '/app'} className={link(false)}>
+          <NavLink key={to} to={to} end={to === '/app'} className={link(false)} data-fly={label.toLowerCase()}>
             <Icon size={22} aria-hidden /><span className="text-[11px] font-medium">{label}</span>
           </NavLink>
         ))}
@@ -142,6 +144,7 @@ export function AppShell() {
               <Route path="library" element={<LibraryPage />} />
               <Route path="money" element={<MoneyPage />} />
               <Route path="vision" element={<VisionPage />} />
+              <Route path="calendar" element={<CalendarPage />} />
             </Routes>
           </Suspense>
         ) : <Loading />}

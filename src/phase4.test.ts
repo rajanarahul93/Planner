@@ -84,3 +84,26 @@ describe('plans', () => {
     S().deletePlan(id)
   })
 })
+
+describe('calendar layout', async () => {
+  const { blocksFor, layoutDay, weekStart, clock } = await import('./lib/plans')
+  const p = (id: string, day: string, start: number, end: number) => ({ id, kind: 'event' as const, title: id, day, start, end, at: 0 })
+  it('weeks start on Monday', () => {
+    expect(weekStart('2026-12-25')).toBe('2026-12-21') // Friday
+    expect(weekStart('2026-12-21')).toBe('2026-12-21') // Monday
+    expect(weekStart('2026-12-27')).toBe('2026-12-21') // Sunday belongs to the week before
+    expect(weekStart('2027-01-01')).toBe('2026-12-28') // across the new year
+  })
+  it('an event past midnight shows its tail on the next day', () => {
+    const late = p('late', '2026-12-25', 22 * 60, 25 * 60)
+    expect(blocksFor('2026-12-25', '2026-12-24', [late]).map((b) => [b.start, b.end, b.cont])).toEqual([[1320, 1440, false]])
+    expect(blocksFor('2026-12-26', '2026-12-25', [late]).map((b) => [b.start, b.end, b.cont])).toEqual([[0, 60, true]])
+  })
+  it('overlapping events sit side by side; ones that only touch do not', () => {
+    const l = layoutDay([{ start: 540, end: 600 }, { start: 570, end: 660 }, { start: 600, end: 630 }, { start: 700, end: 760 }])
+    expect(l).toEqual([{ col: 0, cols: 2 }, { col: 1, cols: 2 }, { col: 0, cols: 2 }, { col: 0, cols: 1 }])
+    expect(layoutDay([{ start: 0, end: 60 }, { start: 60, end: 120 }])).toEqual([{ col: 0, cols: 1 }, { col: 0, cols: 1 }])
+    expect(layoutDay([{ start: 0, end: 300 }, { start: 10, end: 20 }, { start: 30, end: 40 }, { start: 35, end: 50 }]).map((x) => x.cols)).toEqual([3, 3, 3, 3])
+  })
+  it('clock text', () => { expect(clock(0)).toBe('12am'); expect(clock(15 * 60 + 30)).toBe('3:30pm'); expect(clock(25 * 60)).toBe('1am') })
+})

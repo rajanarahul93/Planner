@@ -53,6 +53,9 @@ button { cursor: pointer; }
 @keyframes smoke { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 15% { opacity: 0.7; } 100% { transform: translate(14px, -46px) scale(1.8); opacity: 0; } }
 @keyframes wingL { 0%, 100% { transform: rotate(26deg); } 50% { transform: rotate(-24deg); } }
 @keyframes wingR { 0%, 100% { transform: rotate(-26deg); } 50% { transform: rotate(24deg); } }
+/* a task dropped into a time slot settles with a small bounce */
+@keyframes snap-in { 0% { transform: scale(1.06) translateY(-4px); } 55% { transform: scale(0.97) translateY(1px); } 100% { transform: none; } }
+.snap-in > div { animation: snap-in 380ms cubic-bezier(.3,1.4,.5,1); }
 @keyframes fly { from { transform: translateX(-10vw); } to { transform: translateX(110vw); } }
 @keyframes shimmer { 0%, 100% { opacity: 0.15; transform: translateX(0); } 50% { opacity: 0.6; transform: translateX(6px); } }
 @keyframes wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }

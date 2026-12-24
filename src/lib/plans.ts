@@ -32,3 +32,43 @@ export const clock = (min: number) => {
   const h = Math.floor(m / 60)
   return `${h % 12 || 12}${m % 60 ? `:${String(m % 60).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`
 }
+
+/** The Monday on or before a day (weeks start on Monday). */
+export const weekStart = (day: DayKey) => {
+  const [y, m, d] = day.split('-').map(Number)
+  const dow = (new Date(y, m - 1, d).getDay() + 6) % 7
+  const x = new Date(y, m - 1, d - dow)
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+}
+
+export interface Block { plan: Plan; start: number; end: number; /** the part after midnight of a plan from the day before */ cont: boolean }
+
+/** What shows in one day's column: its own plans, plus the tail of any from the day before that ran past midnight. */
+export const blocksFor = (day: DayKey, prev: DayKey, plans: Plan[]): Block[] => {
+  const out: Block[] = []
+  for (const p of plans) {
+    if (p.start == null || p.end == null) continue
+    if (p.day === day) out.push({ plan: p, start: p.start, end: Math.min(p.end, DAY_MIN), cont: false })
+    else if (p.day === prev && p.end > DAY_MIN) out.push({ plan: p, start: 0, end: p.end - DAY_MIN, cont: true })
+  }
+  return out.sort((a, b) => a.start - b.start || b.end - a.end)
+}
+
+/** Overlapping blocks sit side by side: each gets a column and the column count of its cluster. */
+export const layoutDay = (blocks: { start: number; end: number }[]) => {
+  const out = blocks.map(() => ({ col: 0, cols: 1 }))
+  const order = blocks.map((_, i) => i).sort((a, b) => blocks[a].start - blocks[b].start || blocks[b].end - blocks[a].end)
+  let cluster: number[] = [], colEnds: number[] = [], clusterEnd = -1
+  const close = () => { for (const i of cluster) out[i].cols = colEnds.length; cluster = []; colEnds = [] }
+  for (const i of order) {
+    const b = blocks[i]
+    if (b.start >= clusterEnd) close()
+    let col = colEnds.findIndex((e) => e <= b.start)
+    if (col < 0) { col = colEnds.length; colEnds.push(b.end) } else colEnds[col] = b.end
+    out[i].col = col
+    cluster.push(i)
+    clusterEnd = Math.max(b.start >= clusterEnd ? -1 : clusterEnd, b.end)
+  }
+  close()
+  return out
+}
