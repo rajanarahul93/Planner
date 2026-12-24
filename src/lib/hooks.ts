@@ -49,3 +49,16 @@ export const useToday = () => {
   }, [today, visible])
   return today
 }
+
+/** True while the media query matches (e.g. phone widths). */
+export const useMedia = (query: string) => {
+  const [m, setM] = useState(() => typeof matchMedia !== 'undefined' && matchMedia(query).matches)
+  useEffect(() => {
+    const mq = matchMedia(query)
+    const on = () => setM(mq.matches)
+    on()
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [query])
+  return m
+}

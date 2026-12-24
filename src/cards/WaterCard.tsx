@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { animate, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react'
 import { GlassWater, Minus, RotateCcw } from 'lucide-react'
 import { entryId, STARTER_HABITS } from '../lib/habits'
-import { useActive, useToday } from '../lib/hooks'
+import { useActive, useMedia, useToday } from '../lib/hooks'
 import { MOON_GLOW, SUN_GLOW } from '../scene/sky'
 import { PALETTE, SKY } from '../scene/palette'
 import { useStore, type TimeOfDay } from '../store'
@@ -136,8 +136,12 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
   const body = BODY[time]
   const dark = time === 'night' || time === 'dusk'
   const over = value - target
-  const marks = Array.from({ length: target }, (_, i) => i + 1)
-  const labelEvery = target <= 8 ? 1 : Math.ceil(target / 6)
+  // Phones draw the glass ~360px wide, so they get fewer, larger marks (2, 4, 6, 8 for a goal of 8).
+  const phone = useMedia('(max-width: 639px)')
+  const every = phone ? Math.max(2, Math.ceil(target / 4)) : 1
+  const marks = Array.from({ length: target }, (_, i) => i + 1).filter((k) => k % every === 0)
+  const labelEvery = phone ? every : target <= 8 ? 1 : Math.ceil(target / 6)
+  const mark = phone ? { len: 17, w: 2.4, font: 17, gap: 22, dy: 6 } : { len: 13, w: 1.6, font: 10.5, gap: 17, dy: 3.5 }
 
   return (
     <>
@@ -263,10 +267,10 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
               const x = wallX(y, 'l')
               return (
                 <g key={k} opacity={0.9}>
-                  <line x1={x + 1} x2={x + (k % 2 === 0 || target <= 8 ? 13 : 8)} y1={y + 0.9} y2={y + 0.9} stroke="#24506b" strokeOpacity="0.35" strokeWidth="1.6" strokeLinecap="round" />
-                  <line x1={x + 1} x2={x + (k % 2 === 0 || target <= 8 ? 13 : 8)} y1={y} y2={y} stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+                  <line x1={x + 1} x2={x + (phone || k % 2 === 0 || target <= 8 ? mark.len : 8)} y1={y + 0.9} y2={y + 0.9} stroke="#24506b" strokeOpacity="0.35" strokeWidth={mark.w} strokeLinecap="round" />
+                  <line x1={x + 1} x2={x + (phone || k % 2 === 0 || target <= 8 ? mark.len : 8)} y1={y} y2={y} stroke="#fff" strokeWidth={mark.w} strokeLinecap="round" />
                   {/* dark figure on a white halo: readable over the sky, the night window and the water */}
-                  {k % labelEvery === 0 && <text x={x + 17} y={y + 3.5} fontSize="10.5" fontWeight="700" fill="#173e57" stroke="#fff" strokeWidth="3" strokeOpacity="0.92" paintOrder="stroke" strokeLinejoin="round" style={{ fontVariantNumeric: 'lining-nums' }}>{k}</text>}
+                  {k % labelEvery === 0 && <text x={x + mark.gap} y={y + mark.dy} fontSize={mark.font} fontWeight="700" fill="#173e57" stroke="#fff" strokeWidth={phone ? 4 : 3} strokeOpacity="0.92" paintOrder="stroke" strokeLinejoin="round" style={{ fontVariantNumeric: 'lining-nums' }}>{k}</text>}
                 </g>
               )
             })}
