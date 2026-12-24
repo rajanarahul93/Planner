@@ -43,10 +43,11 @@ describe('plant layout', () => {
         const spots = layoutPlants(ids(n), L.w, L.h)
         const header = Math.max(...L.keep.map((r) => r.b))
         for (const s of spots) {
-          expect(s.x - s.size / 2).toBeGreaterThanOrEqual(0)
-          expect(s.x + s.size / 2).toBeLessThanOrEqual(L.w)
+          // inside the visible banner (layer has a 16px bleed), with room for parallax and sway
+          expect(s.x - s.size / 2).toBeGreaterThanOrEqual(16 + 14)
+          expect(s.x + s.size / 2).toBeLessThanOrEqual(L.w - 16 - 14)
           expect(L.h - s.bottom - (s.size * 11) / 6 * s.tall).toBeGreaterThan(header) // never grows into the header
-          expect(s.size).toBeGreaterThanOrEqual(36)
+          expect(s.size).toBeGreaterThanOrEqual(34) // visual size; the button stays >= 44px
         }
         for (const back of [true, false]) {
           const row = spots.filter((s) => s.back === back).sort((a, b) => a.x - b.x)

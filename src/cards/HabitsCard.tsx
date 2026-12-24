@@ -37,17 +37,17 @@ function Tile({ v, onTap, onEdit }: { v: HabitView; onTap: () => void; onEdit: (
       <button type="button" onClick={onTap} aria-label={`${h.name}: ${v.label}. ${v.action}`}
         className="relative flex size-full min-h-[184px] flex-col items-start gap-1 rounded-[24px] p-4 text-left transition-transform active:scale-[0.98]">
         <span className="grid size-10 place-items-center rounded-2xl bg-white/60 shadow-sm"><Icon size={20} aria-hidden /></span>
-        <span className="mt-auto pr-11 text-[17px] font-semibold leading-tight">{h.name}</span>
-        <span className="pr-11 text-[13px] font-medium tabular-nums">{v.label}</span>
-        <span className="mt-1 flex w-full items-center justify-between">
-          <span className="flex items-center gap-1 text-[13px] font-semibold"><Flame size={14} aria-hidden /> {v.streak}</span>
+        <span className="mt-auto text-[17px] font-semibold leading-tight">{h.name}</span>
+        <span className="text-[13px] font-medium tabular-nums">{v.label}</span>
+        <span className="flex w-full items-end gap-2">
+          <span className="flex h-8 items-center gap-1 text-[13px] font-semibold"><Flame size={14} aria-hidden /> {v.streak}</span>
+          {/* flower grows in the bottom row, under the name and label */}
+          <Plant p={p} color={h.color} seed={h.id} className="pointer-events-none ml-auto h-14 w-9" />
           <span className={`grid size-8 place-items-center rounded-full ${p >= 1 && h.type !== 'timer' ? 'bg-white/70' : 'bg-white/50'}`}>
             <Action size={16} aria-hidden strokeWidth={2.5} />
           </span>
         </span>
       </button>
-      {/* flower grows in the right column, between the edit button and the action button */}
-      <Plant p={p} color={h.color} seed={h.id} className="pointer-events-none absolute right-3 bottom-[3.4rem] h-[5.25rem] w-10" />
       {/* 44px touch target; the visible circle stays 32px */}
       <button type="button" onClick={onEdit} aria-label={`Edit ${h.name}`} title="Edit"
         className="group absolute top-1.5 right-1.5 grid size-11 place-items-center rounded-full">

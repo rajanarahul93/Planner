@@ -83,16 +83,21 @@ export interface PlantSpot { x: number; bottom: number; size: number; back: bool
 export function layoutPlants(ids: string[], w: number, h: number): PlantSpot[] {
   const n = ids.length
   const base = Math.max(72, Math.min(114, w * 0.12))
-  const l = w * 0.07, r = w * 0.93
-  const span = n > 1 ? Math.min(r - l, (n - 1) * base * 2.4) : 0
-  const step = n > 1 ? span / (n - 1) : 0
-  const crowded = n > 1 && step < base * 1.05
-  const size = crowded ? Math.min(base, step * 2 * 0.92) : base
+  // keep whole blooms visible: 16px layer bleed + up to 14px parallax + sway (2.5deg of a stem ~2x the plant width)
+  const edge = (s: number) => s / 2 + 30 + s * 0.1
+  const fit = (pad: number) => {
+    const span = n > 1 ? Math.min(w - 2 * Math.max(w * 0.07, pad), (n - 1) * base * 2.4) : 0
+    const step = n > 1 ? span / (n - 1) : 0
+    const crowded = n > 1 && step < base * 1.05
+    return { span, step, crowded, size: crowded ? Math.min(base, step * 2 * 0.92) : base }
+  }
+  let { span, step, crowded, size } = fit(edge(base))
+  if (crowded) ({ span, step, crowded, size } = fit(edge(size))) // smaller plants need less edge room
   return ids.map((id, i) => {
     const back = i % 2 === 1
     const s = back ? size * (crowded ? 0.84 : 0.92) : size
     const jitter = n > 1 ? (unit(id, 1) - 0.5) * step * 0.24 : 0
-    const x = Math.min(w - s / 2, Math.max(s / 2, w / 2 - span / 2 + i * step + jitter))
+    const x = Math.min(w - edge(s), Math.max(edge(s), w / 2 - span / 2 + i * step + jitter))
     return { x, size: s, back, bottom: h * (0.03 + (back ? (crowded ? 0.07 : 0.025) : 0)), tall: 0.88 + unit(id, 2) * 0.24 }
   })
 }
