@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
-import { CalendarDays, Ellipsis, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Ellipsis, NotebookPen, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
@@ -11,11 +11,13 @@ const LibraryPage = lazy(() => import('../library/LibraryPage'))
 const MoneyPage = lazy(() => import('../money/MoneyPage'))
 const VisionPage = lazy(() => import('../vision/VisionPage'))
 const CalendarPage = lazy(() => import('../calendar/CalendarPage'))
+const JournalPage = lazy(() => import('../journal/JournalPage'))
 
 // Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
 const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
   { to: '/app', label: 'Today', icon: Sun, tab: 1 },
   { to: '/app/calendar', label: 'Calendar', icon: CalendarDays, tab: 2 },
+  { to: '/app/journal', label: 'Journal', icon: NotebookPen, tab: 3 },
   { to: '/app/library', label: 'Library', icon: LibraryBig },
   { to: '/app/money', label: 'Money', icon: Wallet, tab: 4 },
   { to: '/app/vision', label: 'Vision', icon: Sparkles },
@@ -145,6 +147,7 @@ export function AppShell() {
               <Route path="money" element={<MoneyPage />} />
               <Route path="vision" element={<VisionPage />} />
               <Route path="calendar" element={<CalendarPage />} />
+              <Route path="journal" element={<JournalPage />} />
             </Routes>
           </Suspense>
         ) : <Loading />}

@@ -53,6 +53,10 @@ button { cursor: pointer; }
 @keyframes smoke { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 15% { opacity: 0.7; } 100% { transform: translate(14px, -46px) scale(1.8); opacity: 0; } }
 @keyframes wingL { 0%, 100% { transform: rotate(26deg); } 50% { transform: rotate(-24deg); } }
 @keyframes wingR { 0%, 100% { transform: rotate(-26deg); } 50% { transform: rotate(24deg); } }
+/* journal paper: warm stock, a red margin rule, and blue lines the text sits on (32px apart) */
+.paper { background: linear-gradient(90deg, transparent 0 2.6rem, rgb(214 120 110 / 0.45) 2.6rem 2.7rem, transparent 2.7rem), radial-gradient(120% 80% at 20% 0%, #fffaf0, #fbf1de); }
+@media (min-width: 768px) { .paper { background: linear-gradient(90deg, transparent 0 3.9rem, rgb(214 120 110 / 0.45) 3.9rem 4rem, transparent 4rem), radial-gradient(120% 80% at 20% 0%, #fffaf0, #fbf1de); } }
+.lined { background-image: repeating-linear-gradient(180deg, transparent 0 31px, rgb(120 150 190 / 0.28) 31px 32px); background-position: 0 16px; background-attachment: local; }
 /* a task dropped into a time slot settles with a small bounce */
 @keyframes snap-in { 0% { transform: scale(1.06) translateY(-4px); } 55% { transform: scale(0.97) translateY(1px); } 100% { transform: none; } }
 .snap-in > div { animation: snap-in 380ms cubic-bezier(.3,1.4,.5,1); }

@@ -27,7 +27,7 @@ function useLook() {
     switch (it.kind) {
       case 'event': return { icon: CalendarClock, text: `${it.title} · ${dayText(it.day, today)}, ${clock(it.start)}–${clock(it.end)}${it.end > 1440 ? ' (next day)' : ''}`, target: '[data-fly="calendar"]' }
       case 'task': return { icon: ListTodo, text: `Task: ${it.title}${it.day ? ` · ${dayText(it.day, today)}` : ''}`, warn: it.why, target: '[data-fly="calendar"]' }
-      case 'expense': return { icon: Wallet, text: `${formatMoney(it.amount, cur)} · ${it.label || categoryOf(it.category).label} · ${categoryOf(it.category).label}${it.day !== today ? ` · ${dayText(it.day, today)}` : ''}`, target: 'section[aria-labelledby="money-h"]' }
+      case 'expense': return { icon: Wallet, text: `${formatMoney(it.amount, cur)} · ${[...new Set([it.label || categoryOf(it.category).label, categoryOf(it.category).label])].join(' · ')}${it.day !== today ? ` · ${dayText(it.day, today)}` : ''}`, target: 'section[aria-labelledby="money-h"]' }
       case 'reading': return cid ? { icon: BookOpen, text: `${it.pages} pages of ${s.books[cid].title}`, target: 'section[aria-labelledby="library-h"]' }
         : active('read') ? { icon: BookOpen, text: `${it.pages} pages to ${active('read')!.name}`, target: 'section[aria-labelledby="habits-h"]' }
         : { icon: BookOpen, text: `${it.pages} pages`, warn: 'No current book or Read habit, so this won\u2019t be saved', target: '' }

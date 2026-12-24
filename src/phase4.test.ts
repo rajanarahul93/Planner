@@ -107,3 +107,33 @@ describe('calendar layout', async () => {
   })
   it('clock text', () => { expect(clock(0)).toBe('12am'); expect(clock(15 * 60 + 30)).toBe('3:30pm'); expect(clock(25 * 60)).toBe('1am') })
 })
+
+describe('journal', () => {
+  it('saves a day quietly, folds typing into one undo step, refuses future days, and an emptied page is removed', async () => {
+    const day = dayKey()
+    const before = S().undoStack.length
+    expect(await S().saveJournal(day, 'Wrote a', ['tea'])).toBe(true)
+    expect(await S().saveJournal(day, 'Wrote a little', ['tea', 'sun'])).toBe(true)
+    expect(S().undoStack.length).toBe(before + 1)
+    expect(S().journal[day]).toMatchObject({ text: 'Wrote a little', good: ['tea', 'sun', ''] })
+    expect((await db.journal.get(day))?.text).toBe('Wrote a little')
+    expect(await S().saveJournal('2999-01-01', 'future', [])).toBe(false)
+    expect(S().journal['2999-01-01']).toBeUndefined()
+    S().undo()
+    expect(S().journal[day]).toBeUndefined()
+    expect(await S().saveJournal(day, 'x', [])).toBe(true)
+    expect(await S().saveJournal(day, '  ', ['', '', ''])).toBe(true)
+    expect(S().journal[day]).toBeUndefined()
+    await settle()
+    expect(await db.journal.get(day)).toBeUndefined()
+  })
+
+  it('a stale tab is refused instead of overwriting the other tab', async () => {
+    const day = '2026-12-01'
+    await S().saveJournal(day, 'mine', [])
+    await db.journal.put({ day, text: 'from the other tab', good: ['', '', ''], updated: 1 }) // another tab wrote, no broadcast yet
+    expect(await S().saveJournal(day, 'mine, more', [])).toBe(false)
+    expect(S().journal[day]?.text).toBe('from the other tab') // reloaded; the page merges and saves again
+    expect(await S().saveJournal(day, 'mine, more\n\nfrom the other tab', [])).toBe(true)
+  })
+})

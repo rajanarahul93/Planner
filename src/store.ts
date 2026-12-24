@@ -98,6 +98,8 @@ interface State {
   togglePlan: (id: string) => void
   deletePlan: (id: string) => void
   saveNote: (n: { id?: string; text: string; pinned?: boolean }) => void
+  /** Autosave a journal day. Future days are refused. Resolves false if it wasn't saved (another tab wrote first). */
+  saveJournal: (day: string, text: string, good: string[], now?: number) => Promise<boolean>
   /** Log a habit: check marks it done (never undone), count adds units, timer adds minutes. */
   logHabit: (id: string, amount: number, now?: number) => void
   /** Save everything a quick capture found, as one undo step. Returns how many were saved. */
@@ -236,7 +238,7 @@ export const useStore = create<State>((set, get) => {
   const join = (a: Patch, b: Patch) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((t) => [t, { ...a[t as TableName], ...b[t as TableName] }])) as Patch
   /** While set, run() only applies to memory and collects; group() then saves it all as one undo step. */
   let grouping: { inverse: Patch; after: Patch } | null = null
-  const run = (label: string, p: Patch, merge?: string, window = 4000) => {
+  const run = (label: string, p: Patch, merge?: string, window = 4000, toast = true) => {
     if (grouping) {
       // the oldest value of each row is what undo restores; the newest is what gets saved
       grouping.inverse = join(mem(p), grouping.inverse)
@@ -252,7 +254,7 @@ export const useStore = create<State>((set, get) => {
       step = fold
         ? { label, merge, at: now, inverse: join(inverse, top.inverse), after: join(top.after, p) }
         : { label, merge, at: now, inverse, after: p }
-      return { undoStack: [...s.undoStack.slice(fold ? 0 : -49, fold ? -1 : undefined), step], toast: { id: ++toastId, label, undoable: true } }
+      return { undoStack: [...s.undoStack.slice(fold ? 0 : -49, fold ? -1 : undefined), step], ...(toast ? { toast: { id: ++toastId, label, undoable: true } } : {}) }
     })
     return saved
   }
@@ -606,6 +608,16 @@ export const useStore = create<State>((set, get) => {
     deletePlan: (id) => {
       const p = get().plans[id]
       if (p) run(`Deleted ${p.title}`, { plans: { [id]: null } })
+    },
+
+    saveJournal: (day, text, good, now = Date.now()) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > dayKey(now)) return Promise.resolve(false)
+      const row = { day, text: text.slice(0, 20000), good: [0, 1, 2].map((i) => (good[i] ?? '').slice(0, 200)), updated: now }
+      const old = get().journal[day]
+      if (old && old.text === row.text && same(old.good, row.good)) return Promise.resolve(true)
+      const empty = !row.text.trim() && row.good.every((g) => !g.trim())
+      // typing folds into one undo step per day while you keep writing; no toast for every pause
+      return run('Journal edited', { journal: { [day]: empty ? null : row } }, `journal:${day}`, 60_000, false)
     },
 
     saveNote: (n) => {
