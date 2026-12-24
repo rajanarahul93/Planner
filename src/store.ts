@@ -68,7 +68,7 @@ interface State {
   deleteBook: (id: string) => void
   setCurrentBook: (id: string) => void
   setGoal: (year: number, books: number | null) => void
-  addExpense: (e: Omit<Expense, 'id' | 'month'>) => void
+  addExpense: (e: Omit<Expense, 'id' | 'month' | 'at'>) => void
   saveExpense: (e: Omit<Expense, 'month'>) => void
   deleteExpense: (id: string) => void
   setBudget: (month: string, amount: number | null) => void
@@ -442,7 +442,7 @@ export const useStore = create<State>((set, get) => {
       const amount = Math.round(e.amount)
       if (!(amount > 0 && amount <= MAX_AMOUNT)) return
       const id = crypto.randomUUID()
-      const row: Expense = { id, amount, label: e.label.trim().slice(0, 40), category: e.category, day: e.day, month: monthOf(e.day) }
+      const row: Expense = { id, amount, label: e.label.trim().slice(0, 40), category: e.category, day: e.day, month: monthOf(e.day), at: Date.now() }
       run(`${row.label || 'Spent'} · ${formatMoney(amount, pref(get(), 'currency', 'INR'))}`, { expenses: { [id]: row } })
     },
 

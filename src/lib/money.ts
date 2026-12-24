@@ -9,6 +9,8 @@ export interface Expense {
   day: DayKey
   /** YYYY-MM of `day`, indexed for browsing months. */
   month: string
+  /** when it was added, to order a day's lines newest first */
+  at: number
 }
 
 export interface Chip { label: string; amount: number; category: string }
@@ -30,7 +32,8 @@ export const DEFAULT_CHIPS: Chip[] = [
   { label: 'Auto', amount: 12000, category: 'transport' },
   { label: 'Groceries', amount: 80000, category: 'groceries' },
 ]
-export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD', 'JPY'] as const
+// Two-decimal currencies only: switching never changes what a stored amount means.
+export const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SGD'] as const
 export const MAX_AMOUNT = 1e12 // minor units; far above any household expense
 
 export const monthOf = (day: DayKey) => day.slice(0, 7)
@@ -83,7 +86,7 @@ export const budgetFor = (month: string, prefs: Record<string, { key: string; va
 }
 
 export const monthSummary = (expenses: Expense[], month: string, budget: number | null) => {
-  const list = expenses.filter((e) => e.month === month).sort((a, b) => (a.day === b.day ? 0 : a.day < b.day ? 1 : -1))
+  const list = expenses.filter((e) => e.month === month).sort((a, b) => (a.day === b.day ? b.at - a.at : a.day < b.day ? 1 : -1))
   const spent = list.reduce((s, e) => s + e.amount, 0)
   const byCategory: Record<string, number> = {}
   for (const e of list) byCategory[e.category] = (byCategory[e.category] ?? 0) + e.amount

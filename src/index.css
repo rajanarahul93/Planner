@@ -108,3 +108,11 @@ button { cursor: pointer; }
   repeating-linear-gradient(90deg, rgb(0 0 0 / 0.035) 0 2px, transparent 2px 9px, rgb(255 255 255 / 0.03) 9px 11px, transparent 11px 23px),
   linear-gradient(180deg, #6e4a31, #5a3b27); }
 .wood-board { background: linear-gradient(180deg, #e2b583 0 2px, #c48a57 2px 7px, #a26c40 7px 13px, #7a4e2e 13px 14px); box-shadow: 0 10px 14px -6px rgb(30 15 5 / 0.55); }
+
+/* ---------- Money: receipt paper with a torn edge ---------- */
+.receipt-paper {
+  background: linear-gradient(180deg, #fffdf7, #faf4e6);
+  --tear: 10px;
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tear) * 1.6) var(--tear) repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tear) * 1.6) var(--tear) repeat-x;
+}

@@ -1,17 +1,19 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { NavLink, Route, Routes } from 'react-router'
-import { LibraryBig, Sun } from 'lucide-react'
+import { LibraryBig, Sun, Wallet } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
 import { Today } from './Today'
 
 const LibraryPage = lazy(() => import('../library/LibraryPage'))
+const MoneyPage = lazy(() => import('../money/MoneyPage'))
 
 // Rail items appear as their pages are built (calendar, journal… arrive in phase 4).
 const NAV = [
   { to: '/app', label: 'Today', icon: Sun },
   { to: '/app/library', label: 'Library', icon: LibraryBig },
+  { to: '/app/money', label: 'Money', icon: Wallet },
 ]
 const Loading = () => <div className="h-[340px] animate-pulse rounded-[28px] bg-paper-2" aria-label="Loading" />
 
@@ -52,6 +54,7 @@ export function AppShell() {
             <Routes>
               <Route index element={<Today />} />
               <Route path="library" element={<LibraryPage />} />
+              <Route path="money" element={<MoneyPage />} />
             </Routes>
           </Suspense>
         ) : <Loading />}
