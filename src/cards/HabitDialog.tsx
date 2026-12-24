@@ -28,7 +28,7 @@ const TYPES: { t: HabitType; label: string; hint: string }[] = [
   { t: 'count', label: 'Count', hint: 'e.g. 8 glasses' },
   { t: 'timer', label: 'Timed', hint: 'e.g. 10 minutes' },
 ]
-export const field = 'w-full rounded-2xl border border-line bg-paper px-3 py-2.5 text-ink placeholder:text-ink-soft/70'
+export const field = 'h-12 w-full rounded-2xl border border-line bg-paper px-3 text-ink placeholder:text-ink-soft/70'
 
 export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
   const save = useStore((s) => s.saveHabit)

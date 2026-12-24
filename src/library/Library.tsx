@@ -2,17 +2,18 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { BookOpen, ChevronRight, Plus } from 'lucide-react'
 import { Card } from '../cards/DayCards'
+import { addDays, dayKey, parseDay } from '../lib/day'
 import { useMedia } from '../lib/hooks'
 import { finishedIn, type Book } from '../lib/library'
 import { currentBookId, pref, useStore } from '../store'
 import { Candle, Cat, Celebration, FaceOutBook, ShelfBook } from './Shelf'
 
 /** Pages since a book's ribbon, logged here and onto the Read habit. */
-export function LogPages({ book, compact }: { book: Book; compact?: boolean }) {
+export function LogPages({ book, compact, inputId }: { book: Book; compact?: boolean; inputId?: string }) {
   const logPages = useStore((s) => s.logPages)
   const left = book.pages - book.page
   const [n, setN] = useState('10')
-  const id = `log-${book.id}${compact ? '-c' : ''}`
+  const id = inputId ?? `log-${book.id}${compact ? '-c' : ''}`
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const v = Math.round(Number(n))
@@ -22,7 +23,7 @@ export function LogPages({ book, compact }: { book: Book; compact?: boolean }) {
     <form onSubmit={submit} className="flex items-center gap-2">
       <label htmlFor={id} className="sr-only">Pages read</label>
       <input id={id} type="number" inputMode="numeric" min={1} max={left} value={n} onChange={(e) => setN(e.target.value)}
-        className="num h-11 w-20 rounded-2xl border border-line bg-paper px-3 text-center text-ink" />
+        className="num h-11 w-16 rounded-2xl sm:w-20 border border-line bg-paper px-3 text-center text-ink" />
       <button className="flex h-11 items-center gap-1.5 rounded-full bg-accent px-4 font-semibold text-accent-ink shadow-soft hover:brightness-105">
         <BookOpen size={17} aria-hidden /> Log pages
       </button>
@@ -42,6 +43,28 @@ export const useLibrary = () => {
     done: finishedIn(all, year).length,
     goal: pref<number | null>({ prefs }, `goal:${year}`, null),
   }
+}
+
+/** Pages read on each of the last 7 days. Desktop only: it fills the card beside the taller money and vision cards. */
+function WeekBars({ books }: { books: Book[] }) {
+  const today = dayKey()
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
+  const pages = days.map((d) => books.reduce((s, b) => s + (b.log[d] ?? 0), 0))
+  const max = Math.max(1, ...pages)
+  return (
+    <div className="mt-5 flex min-h-32 flex-1 flex-col border-t border-[#e6cfae] pt-4 max-sm:hidden">
+      <p className="text-[13px] font-semibold text-ink-soft">This week · <span className="num">{pages.reduce((a, b) => a + b, 0)}</span> pages</p>
+      <ol className="mt-2 flex flex-1 items-end gap-2" aria-label="Pages read per day this week">
+        {days.map((d, i) => (
+          <li key={d} className="flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${parseDay(d).toLocaleDateString(undefined, { weekday: 'long' })}: ${pages[i]} pages`}>
+            <span className="num text-[11px] text-ink-soft" aria-hidden>{pages[i] || ''}</span>
+            <span className="w-full max-w-10 rounded-t-lg bg-gradient-to-b from-[#d39a66] to-[#a86a3c] shadow-[inset_1px_1px_0_rgb(255_255_255/0.35)]" style={{ height: `${Math.max(pages[i] ? 8 : 3, (pages[i] / max) * 100)}%`, opacity: pages[i] ? 1 : 0.3 }} />
+            <span className={`text-[11px] font-semibold ${d === today ? 'text-ink' : 'text-ink-soft'}`} aria-hidden>{parseDay(d).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
 }
 
 /** Today: the current book face out with its ribbon, a short shelf, and one quick action. */
@@ -71,10 +94,10 @@ export function LibraryCard() {
           <div className="wood-board absolute inset-x-0 bottom-0 -z-0 h-[14px] rounded-b-[20px]" aria-hidden />
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-4 flex items-center justify-between gap-3 sm:flex-wrap">
         {current ? (
           <>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-ink-soft">Reading now</p>
               <p className="truncate font-serif text-xl leading-tight">{current.title}</p>
               <p className="text-sm text-ink-soft"><span className="num">p. {current.page} of {current.pages}</span> · <span className="num">{pct}%</span></p>
@@ -90,6 +113,7 @@ export function LibraryCard() {
           </div>
         )}
       </div>
+      {all.length > 0 && <WeekBars books={all} />}
     </Card>
   )
 }

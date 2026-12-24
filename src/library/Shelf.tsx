@@ -13,14 +13,14 @@ const COVER_PATTERN: Record<string, (ink: string) => string> = {
 }
 
 /** A generated front cover: colour, a simple pattern and the title. Never real cover art. */
-export function Cover({ book, className = '', style }: { book: Book; className?: string; style?: CSSProperties }) {
+export function Cover({ book, className = '', style, ribbon }: { book: Book; className?: string; style?: CSSProperties; ribbon?: boolean }) {
   const look = bookLook(book)
   return (
     <div className={`relative flex flex-col overflow-hidden ${className}`}
       style={{ background: `${COVER_PATTERN[look.pattern](look.ink)}, ${look.base}`, color: look.ink, ...style }}>
       {/* light from the upper left, a crease by the spine */}
       <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: 'radial-gradient(140% 90% at 0% 0%, rgb(255 255 255 / 0.22), transparent 55%), linear-gradient(90deg, rgb(0 0 0 / 0.28) 0 3px, rgb(255 255 255 / 0.12) 3px 5px, transparent 7px)' }} />
-      <div className="relative mx-[9%] mt-[16%] rounded-[3px] px-1.5 py-1.5 text-center" style={{ background: look.base, boxShadow: `0 0 0 1px ${look.ink}55` }}>
+      <div className={`relative mt-[16%] rounded-[3px] px-1.5 py-1.5 text-center ${ribbon ? 'mr-[30%] ml-[7%]' : 'mx-[9%]'}`} style={{ background: look.base, boxShadow: `0 0 0 1px ${look.ink}55` }}>
         <p className="line-clamp-3 font-serif leading-[1.05]" style={{ fontSize: 'clamp(10px, calc(var(--d, 110px) * 0.13), 18px)' }}>{book.title}</p>
       </div>
       {book.author && <p className="relative mt-auto mb-[9%] truncate px-2 text-center font-semibold tracking-wide uppercase opacity-90" style={{ fontSize: 'clamp(6px, calc(var(--d, 110px) * 0.065), 10px)' }}>{book.author}</p>}
@@ -51,8 +51,9 @@ export function ShelfBook({ book, scale = 1, open, onPress, current }: { book: B
           <span className="mt-[10%] block h-[3px] w-full opacity-70" style={{ background: look.ink }} />
           {look.band > 0 && <span className="mt-[3px] block h-[2px] w-full opacity-50" style={{ background: look.ink }} />}
           {t >= 17 && (
-            <span className="mt-2 line-clamp-1 max-h-[64%] overflow-hidden font-serif leading-none whitespace-nowrap [writing-mode:vertical-rl]"
-              style={{ fontSize: Math.min(14, Math.max(9, t * 0.48)) }}>{book.title}</span>
+            // shrink a long title to fit; past the smallest size it ends with "…"
+            <span className="mt-2 block overflow-hidden font-serif leading-none text-ellipsis whitespace-nowrap [writing-mode:vertical-rl]"
+              style={{ maxHeight: Math.round(h * 0.7), fontSize: Math.max(9, Math.min(14, t * 0.48, (h * 0.7) / (book.title.length * 0.47))) }}>{book.title}</span>
           )}
           {book.status === 'reading' && pct > 0 && <span className="absolute bottom-[8%] h-[3px] w-[60%] rounded-full bg-white/30"><span className="block h-full rounded-full" style={{ width: `${pct}%`, background: look.ink }} /></span>}
           <span className="absolute bottom-[5%] block h-[3px] w-full opacity-70" style={{ background: look.ink }} />
@@ -68,18 +69,19 @@ export function ShelfBook({ book, scale = 1, open, onPress, current }: { book: B
 }
 
 /** The current book, face out on a little stand, with a ribbon that runs down the cover as pages are logged. */
-export function FaceOutBook({ book, height }: { book: Book; height: number }) {
+export function FaceOutBook({ book, height, onPress }: { book: Book; height: number; onPress?: () => void }) {
   const w = Math.round(height * 0.7)
   const p = book.pages ? book.page / book.pages : 0
   return (
-    <div className="relative shrink-0" style={{ width: w + 12, height: height + 10, perspective: 700 }} role="img"
-      aria-label={`Current book: ${book.title}, page ${book.page} of ${book.pages}`}>
+    <div className="relative shrink-0" style={{ width: w + 12, height: height + 10, perspective: 700 }} role={onPress ? undefined : 'img'}
+      aria-label={onPress ? undefined : `Current book: ${book.title}, page ${book.page} of ${book.pages}`}>
+      {onPress && <button type="button" onClick={onPress} aria-label={`Current book: ${book.title}, page ${book.page} of ${book.pages}. Log pages`} className="absolute inset-0 z-10 rounded-[4px]" />}
       <div className="absolute bottom-[6px] left-1" style={{ width: w, height, transform: 'rotateY(16deg) rotateX(2deg)', transformOrigin: 'left bottom', ['--d' as string]: `${w}px` }}>
-        <Cover book={book} className="size-full rounded-[3px_5px_5px_3px] shadow-[6px_10px_18px_-6px_rgb(20_10_0/0.6)]" />
+        <Cover book={book} ribbon className="size-full rounded-[3px_5px_5px_3px] shadow-[6px_10px_18px_-6px_rgb(20_10_0/0.6)]" />
         {/* page block peeking out on the right */}
         <div className="absolute top-[2px] -right-[5px] bottom-[2px] w-[6px] rounded-r-[2px]" style={{ background: 'repeating-linear-gradient(0deg, #f6eddb 0 2px, #ddcfb2 2px 3px)' }} />
         {/* ribbon: clipped to the cover, slides down with progress */}
-        <div className="absolute top-[-6px] right-[22%] w-[11px] overflow-hidden" style={{ height: height + 6 }}>
+        <div className="absolute top-[-6px] right-[9%] w-[11px] overflow-hidden" style={{ height: height + 6 }}>
           <div className="h-full w-full transition-transform duration-700 ease-[cubic-bezier(.3,1.3,.5,1)] motion-reduce:transition-none"
             style={{ transform: `translateY(${(Math.max(0.06, p) - 1) * 100}%)`, background: 'linear-gradient(90deg, #a3202a, #d6434c 45%, #9c1f28)', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%)', boxShadow: '1px 0 2px rgb(0 0 0 / 0.3)' }} />
         </div>

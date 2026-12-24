@@ -67,6 +67,8 @@ try {
     await send('Emulation.setTouchEmulationEnabled', { enabled: kind === 'touch' })
     await send('Page.navigate', { url })
     await sleep(2500)
+    await js(`document.querySelector('[aria-label="Open Sleep"]')?.click(), 1`) // phones fold the card until tapped
+    await sleep(300)
     await js(`${slider}.scrollIntoView({ block: 'center' }), 1`)
     await sleep(300)
     const scroll0 = await js('scrollY')
@@ -84,6 +86,7 @@ try {
     assert.equal(await js('scrollY'), scroll0, `${kind}: dragging scrolled the page`)
     // what was shown is what was saved
     await send('Page.reload'); await sleep(2500)
+    await js(`document.querySelector('[aria-label="Open Sleep"]')?.click(), 1`); await sleep(300)
     assert.equal(await value(), 540, `${kind}: value not saved`)
     await js(`indexedDB.deleteDatabase('hearthbloom'), 1`)
   }

@@ -93,16 +93,16 @@ function ChipsEditor({ chips, cur }: { chips: Chip[]; cur: string }) {
       setChips(parsed as Chip[])
     }} className="space-y-2">
       {rows.map((r, i) => (
-        <fieldset key={i} className="flex flex-wrap items-end gap-2 rounded-2xl bg-paper p-2">
+        <fieldset key={i} className="flex flex-wrap items-start gap-2 rounded-2xl bg-paper p-2">
           <legend className="sr-only">Chip {i + 1}</legend>
-          <label className="min-w-28 flex-1"><span className="mb-1 block text-xs font-semibold">Name</span>
+          <label className="min-w-28 flex-1"><span className="mb-1 block text-sm font-semibold">Name</span>
             <input className={field} value={r.label} maxLength={20} onChange={(e) => edit(i, { label: e.target.value })} /></label>
           <div className="w-28"><AmountInput id={`chip-${i}`} label="Amount" value={r.text} onChange={(v) => edit(i, { text: v })} cur={cur} /></div>
-          <label className="w-36"><span className="mb-1 block text-xs font-semibold">Category</span>
+          <label className="w-36"><span className="mb-1 block text-sm font-semibold">Category</span>
             <select className={field} value={r.category} onChange={(e) => edit(i, { category: e.target.value })}>
               {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select></label>
-          <button type="button" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`Remove ${r.label || 'chip'}`} className="grid size-11 place-items-center rounded-full hover:bg-paper-2"><X size={18} aria-hidden /></button>
+          <button type="button" onClick={() => setRows((x) => x.filter((_, j) => j !== i))} aria-label={`Remove ${r.label || 'chip'}`} className="grid size-11 self-end place-items-center rounded-full hover:bg-paper-2"><X size={18} aria-hidden /></button>
         </fieldset>
       ))}
       <p className="text-sm font-semibold text-[#8f3b22]" role="alert">{error}</p>

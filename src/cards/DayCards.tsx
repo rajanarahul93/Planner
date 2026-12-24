@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useReducedMotion } from 'motion/react'
-import { Pause, Play, X } from 'lucide-react'
+import { ChevronDown, Pause, Play, X } from 'lucide-react'
 import { parseDay } from '../lib/day'
-import { useActive, useNow, useToday } from '../lib/hooks'
+import { useActive, useMedia, useNow, useToday } from '../lib/hooks'
 import {
   breathPhase, minuteEnds, formatSleep, MOODS, SLEEP_MAX, SLEEP_STEP, sleepAngle, sleepFromPoint, sleepText, sleepWeek, snapSleep,
 } from '../lib/wellbeing'
@@ -23,19 +23,34 @@ const tinted = ([hi, lo]: readonly [string, string]) => ({
   boxShadow: 'inset 1px 1px 0 rgb(255 255 255 / 0.8), inset -1px -1px 0 rgb(46 36 25 / 0.05), 0 10px 30px -12px rgb(var(--shadow) / 0.35)',
 })
 
-export function Card({ id, title, sub, tint, className = '', action, children }: { id: string; title: string; sub?: ReactNode; action?: ReactNode; tint: keyof typeof TINT; className?: string; children: ReactNode }) {
+/** A tinted card. With `summary`, phones show just the title and summary until tapped, to keep Today short. */
+export function Card({ id, title, sub, tint, className = '', action, summary, keepOpen, children }: {
+  id: string; title: string; sub?: ReactNode; action?: ReactNode; tint: keyof typeof TINT; className?: string; children: ReactNode
+  summary?: ReactNode; keepOpen?: boolean
+}) {
   const root = useRef<HTMLElement>(null)
   const active = useActive(root)
+  const phone = useMedia('(max-width: 639px)')
+  const [open, setOpen] = useState(false)
+  const foldable = phone && summary != null
+  const folded = foldable && !open && !keepOpen
   return (
-    <section ref={root} aria-labelledby={id} data-paused={!active} className={`flex flex-col rounded-[28px] p-4 md:p-6 ${className}`} style={tinted(TINT[tint])}>
+    <section ref={root} aria-labelledby={id} data-paused={!active} data-folded={folded}
+      className={`relative flex flex-col rounded-[28px] p-4 md:p-6 ${folded ? '' : foldable ? 'col-span-2' : ''} ${className}`} style={tinted(TINT[tint])}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={id} className="font-serif text-3xl">{title}</h2>
-          {sub && <p className="text-[13px] font-medium text-ink-soft">{sub}</p>}
+          <h2 id={id} className={`font-serif ${folded ? 'text-2xl' : 'text-3xl'}`}>{title}</h2>
+          {folded ? <p className="text-[13px] font-medium text-ink-soft">{summary}</p> : sub && <p className="text-[13px] font-medium text-ink-soft">{sub}</p>}
         </div>
-        {action}
+        {foldable && !keepOpen ? (
+          // the whole folded card is the button; open, it shrinks back to its chevron
+          <button type="button" onClick={() => setOpen(!open)} aria-expanded={!folded} aria-label={folded ? `Open ${title}` : `Fold ${title}`}
+            className={`grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-white/50 ${folded ? 'after:absolute after:inset-0 after:rounded-[28px]' : ''}`}>
+            <ChevronDown size={20} aria-hidden className={`transition-transform motion-reduce:transition-none ${folded ? '' : 'rotate-180'}`} />
+          </button>
+        ) : action}
       </div>
-      {children}
+      {!folded && children}
     </section>
   )
 }
@@ -109,7 +124,8 @@ export function SleepCard() {
   const night = SKY.night
 
   return (
-    <Card id="sleep-h" tint="sleep" title="Sleep" sub={isToday ? 'Last night, saved to today' : `Night before ${weekday(day)}`}>
+    <Card id="sleep-h" tint="sleep" title="Sleep" sub={isToday ? 'Last night, saved to today' : `Night before ${weekday(day)}`}
+      summary={sleep[today] ? formatSleep(sleep[today].minutes) + ' last night' : 'Not logged yet'}>
       <div role="slider" tabIndex={0} aria-label={`Hours slept, night before ${isToday ? 'today' : weekday(day)}`}
         aria-valuemin={0} aria-valuemax={SLEEP_MAX} aria-valuenow={shown ?? 0} aria-valuetext={sleepText(shown)} onKeyDown={key}
         className="relative mx-auto mt-3 w-full max-w-[300px] rounded-[20px] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-focus">
@@ -231,7 +247,7 @@ export function BreatheCard() {
     : `Finished minutes go to ${med.name}.`
 
   return (
-    <Card id="breathe-h" tint="breathe" title="Breathe" sub="4 seconds in, 6 out">
+    <Card id="breathe-h" tint="breathe" title="Breathe" sub="4 seconds in, 6 out" summary="4 in, 6 out" keepOpen={start != null}>
       <div className="relative mx-auto mt-3 grid aspect-square w-full max-w-[220px] place-items-center">
         <svg viewBox="-100 -100 200 200" className="absolute inset-0 size-full" aria-hidden>
           <defs>
@@ -337,7 +353,8 @@ export function MoodCard() {
   const saveNote = () => { if (cur && note !== cur.note) setMood(today, cur.mood, note) }
 
   return (
-    <Card id="mood-h" tint="mood" title="Mood" sub="How is today going?" className="md:col-span-2">
+    <Card id="mood-h" tint="mood" title="Mood" sub="How is today going?" className="col-span-2"
+      summary={cur ? `${MOODS.find((m) => m.mood === cur.mood)?.label ?? 'Logged'}${cur.note ? ` · ${cur.note}` : ''}` : 'How is today going?'}>
       <fieldset className="mt-3">
         <legend className="sr-only">Today's mood</legend>
         <div className="flex justify-between gap-1">

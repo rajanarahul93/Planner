@@ -107,11 +107,11 @@ try {
     await a.fill('dialog input[maxlength="80"]', 'Two Tab Tales')
     await a.fill('dialog input[type=number]', '120')
     await a.js(`document.querySelector('dialog form > button').click(), 1`)
-    await b.until(`!!document.querySelector('[aria-label="Current book: Two Tab Tales, page 0 of 120"]')`, 'the new book in the other tab')
+    await b.until(`!!document.querySelector('[aria-label^="Current book: Two Tab Tales, page 0 of 120"]')`, 'the new book in the other tab')
     // log pages in the second tab; the first shows them
-    await b.fill('section[aria-label$="details"] input[type=number]', '15')
-    await b.js(`[...document.querySelectorAll('section[aria-label$="details"] button')].find((x) => /Log pages/.test(x.textContent)).click(), 1`)
-    await a.until(`!!document.querySelector('[aria-label="Current book: Two Tab Tales, page 15 of 120"]')`, 'logged pages in the first tab')
+    await b.fill('#log-now', '15')
+    await b.js(`[...document.querySelectorAll('section[aria-label="Reading now"] button')].find((x) => /Log pages/.test(x.textContent)).click(), 1`)
+    await a.until(`!!document.querySelector('[aria-label^="Current book: Two Tab Tales, page 15 of 120"]')`, 'logged pages in the first tab')
     b.close()
   })
 } finally {

@@ -59,7 +59,7 @@ export function WaterCard({ time }: { time: TimeOfDay }) {
 
   return (
     <section ref={root} aria-labelledby="water-h" data-paused={!active}
-      className="relative isolate flex flex-col overflow-clip rounded-[28px] p-4 shadow-soft transition-[background] duration-700 md:col-span-2 md:p-6 xl:row-span-2"
+      className="relative isolate flex flex-col overflow-clip rounded-[28px] p-4 shadow-soft transition-[background] duration-700 col-span-2 md:p-6 xl:row-span-2"
       style={wallStyle(time)}>
       {!habit || habit.archived ? (
         <>

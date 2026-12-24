@@ -140,7 +140,7 @@ export function VisionCard() {
             <p className="text-[13px] font-semibold text-ink-soft">Next step</p>
             <p className="line-clamp-2 font-medium">{hero.step || 'Decide the first small step.'}</p>
             {hero.progress < 100
-              ? <button onClick={() => bump(hero.id, 10)} className="mt-3 flex h-11 items-center gap-1.5 rounded-full bg-accent px-4 font-semibold text-accent-ink shadow-soft"><TrendingUp size={17} aria-hidden /> Step forward <span className="num font-medium opacity-85">+10%</span></button>
+              ? <button onClick={() => bump(hero.id, 10)} className="mt-3 flex h-11 items-center gap-1.5 rounded-full bg-accent px-4 font-semibold text-accent-ink shadow-soft"><TrendingUp size={17} aria-hidden /> <span className="max-sm:sr-only">Step forward</span><span className="sm:hidden" aria-hidden>Step</span> <span className="num font-medium opacity-85">+10%</span></button>
               : <p className="mt-2 text-sm font-semibold text-[#4c7a35]">All done. Time for a new dream?</p>}
           </div>
         </div>

@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { NavLink, Route, Routes } from 'react-router'
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
+import { NavLink, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { LibraryBig, Sparkles, Sun, Wallet } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
@@ -17,12 +17,41 @@ const NAV = [
   { to: '/app/money', label: 'Money', icon: Wallet },
   { to: '/app/vision', label: 'Vision', icon: Sparkles },
 ]
+// Where each history entry was scrolled to, so Back and Forward return there.
+const scrolled = new Map<string, number>()
+function useScrollMemory(ready: boolean) {
+  const { key, hash } = useLocation()
+  const type = useNavigationType()
+  // a layout effect, so the old page's listener is gone before the new page scrolls (that scroll must not overwrite it)
+  useLayoutEffect(() => {
+    history.scrollRestoration = 'manual'
+    const save = () => scrolled.set(key, scrollY)
+    addEventListener('scroll', save, { passive: true })
+    return () => removeEventListener('scroll', save)
+  }, [key])
+  useLayoutEffect(() => {
+    if (!ready) return
+    const y = type === 'POP' ? scrolled.get(key) ?? 0 : 0
+    const target = hash ? () => document.getElementById(hash.slice(1)) : null
+    // lazy pages render a beat later: keep trying for a second until the page is tall enough (or the anchor exists)
+    let tries = 0, raf = 0
+    const go = () => {
+      const el = target?.()
+      if (el) return el.scrollIntoView()
+      scrollTo(0, y)
+      if ((Math.abs(scrollY - y) > 1 || target) && tries++ < 60) raf = requestAnimationFrame(go)
+    }
+    go()
+    return () => cancelAnimationFrame(raf)
+  }, [key, ready]) // eslint-disable-line react-hooks/exhaustive-deps
+}
 const Loading = () => <div className="h-[340px] animate-pulse rounded-[28px] bg-paper-2" aria-label="Loading" />
 
 export function AppShell() {
   const load = useStore((s) => s.load)
   const ready = useStore((s) => s.ready)
   const undo = useStore((s) => s.undo)
+  useScrollMemory(ready)
 
   useEffect(() => { load() }, [load])
   useEffect(() => {
@@ -50,7 +79,7 @@ export function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-28 md:px-6 md:pt-4 md:pb-10">
+      <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-24 md:px-6 md:pt-4 md:pb-10">
         {ready ? (
           <Suspense fallback={<Loading />}>
             <Routes>

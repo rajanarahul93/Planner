@@ -32,10 +32,10 @@ function Tile({ v, onTap, onEdit }: { v: HabitView; onTap: () => void; onEdit: (
   const Icon = iconFor(h.icon)
   const Action = h.type === 'timer' ? (v.running ? Pause : Play) : h.type === 'check' ? Check : Plus
   return (
-    <motion.li layout className="relative isolate min-h-[184px] overflow-clip rounded-[24px] shadow-soft" style={{ background: c.tint, color: c.ink }}>
+    <motion.li layout className="relative isolate min-h-[164px] sm:min-h-[184px] overflow-clip rounded-[24px] shadow-soft" style={{ background: c.tint, color: c.ink }}>
       <Liquid p={p} color={c.fill} />
       <button type="button" onClick={onTap} aria-label={`${h.name}: ${v.label}. ${v.action}`}
-        className="relative flex size-full min-h-[184px] flex-col items-start gap-1 rounded-[24px] p-4 text-left transition-transform active:scale-[0.98]">
+        className="relative flex size-full min-h-[164px] sm:min-h-[184px] flex-col items-start gap-1 rounded-[24px] p-4 text-left transition-transform active:scale-[0.98]">
         <span className="grid size-10 place-items-center rounded-2xl bg-white/60 shadow-sm"><Icon size={20} aria-hidden /></span>
         <span className="mt-auto text-[17px] font-semibold leading-tight">{h.name}</span>
         <span className="text-[13px] font-medium tabular-nums">{v.label}</span>

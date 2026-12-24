@@ -96,7 +96,7 @@ export const useMoney = (month?: string) => {
 export function Chips({ chips, cur, day }: { chips: Chip[]; cur: string; day: string }) {
   const addExpense = useStore((s) => s.addExpense)
   return (
-    <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-1" role="group" aria-label="Quick add">
+    <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Quick add">
       {chips.map((c, i) => (
         <button key={i} onClick={() => addExpense({ amount: c.amount, label: c.label, category: c.category, day })}
           aria-label={`Add ${c.label}, ${formatMoney(c.amount, cur)}`}

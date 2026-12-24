@@ -89,7 +89,7 @@ function Details({ book, isCurrent, onEdit }: { book: Book; isCurrent: boolean; 
           <p className="mt-1 text-sm text-ink-soft"><span className="num">{book.page} of {book.pages}</span> pages · <span className="num">{pct}%</span></p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {book.status === 'reading' && <LogPages book={book} />}
+          {book.status === 'reading' && !isCurrent && <LogPages book={book} />}
           {!isCurrent && book.status !== 'finished' && (
             <button onClick={() => setCurrentBook(book.id)} className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-4 text-sm font-semibold"><Star size={16} aria-hidden /> {book.status === 'want' ? 'Start reading' : 'Make current'}</button>
           )}
@@ -97,6 +97,24 @@ function Details({ book, isCurrent, onEdit }: { book: Book; isCurrent: boolean; 
           <button onClick={() => deleteBook(book.id)} className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-paper px-4 text-sm font-semibold text-[#8f3b22]"><Trash2 size={16} aria-hidden /> Delete</button>
         </div>
       </div>
+    </section>
+  )
+}
+
+/** The current book's progress and "Log pages", pinned at the top of the bookcase. */
+function NowReading({ book }: { book: Book }) {
+  const pct = Math.round((book.page / book.pages) * 100)
+  return (
+    <section aria-label="Reading now" className="mx-1 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-[#fbf4e4]/95 px-4 py-3 text-[#3d2d20] shadow-[0_6px_16px_-8px_rgb(20_10_0/0.6),inset_0_1px_0_#fff]">
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="text-[12px] font-bold tracking-wide text-[#7a5a3e] uppercase">Reading now</p>
+        <p className="truncate font-serif text-xl leading-tight">{book.title}</p>
+        <div className="mt-1.5 flex items-center gap-2">
+          <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#eadcc2]"><div className="h-full origin-left rounded-full bg-accent transition-transform duration-500 motion-reduce:transition-none" style={{ transform: `scaleX(${book.page / book.pages})` }} /></div>
+          <span className="num shrink-0 text-sm text-[#66574a]">p. {book.page} of {book.pages} · {pct}%</span>
+        </div>
+      </div>
+      <LogPages book={book} inputId="log-now" />
     </section>
   )
 }
@@ -133,9 +151,13 @@ export default function LibraryPage() {
   const phone = useMedia('(max-width: 639px)')
   useEffect(() => { if (params.get('add')) { setEditing('new'); setParams({}, { replace: true }) } }, [params, setParams])
 
-  const scale = phone ? 0.74 : 1
+  // few books: bigger books; empty shelves shrink to a slim board
+  const few = all.length <= (phone ? 6 : 8)
+  const scale = phone ? (few ? 0.86 : 0.74) : few ? 1.2 : 1
   const rowH = Math.round(150 * scale) + 6
+  const rowFor = (n: number, empty: number) => (n ? rowH : empty)
   const by = (s: BookStatus) => all.filter((b) => b.status === s && b.id !== current?.id).sort((a, b) => s === 'finished' ? (b.finishedOn ?? '').localeCompare(a.finishedOn ?? '') : b.addedAt - a.addedAt)
+  const readingH = rowFor(current ? 1 : by('reading').length, phone ? 64 : 76)
   const sel = (selected && all.find((b) => b.id === selected)) || current
   const spine = (b: Book) => <div key={b.id}><ShelfBook book={b} scale={scale} open={selected === b.id} onPress={() => setSelected(selected === b.id ? null : b.id)} /></div>
   const thisYear = finishedIn(all, year).sort((a, b) => (b.finishedOn ?? '').localeCompare(a.finishedOn ?? ''))
@@ -153,18 +175,19 @@ export default function LibraryPage() {
       {/* the bookcase */}
       <section aria-label="Bookshelves" className="wood-wall relative space-y-6 rounded-[28px] p-3 pt-6 shadow-[inset_0_3px_16px_rgb(0_0_0/0.4),0_14px_30px_-14px_rgb(46_36_25/0.5)] md:p-5 md:pt-8">
         <Celebration />
-        <ShelfRow rowH={rowH} label="Reading">
-          {current && <FaceOutBook book={current} height={Math.round(140 * scale)} />}
+        {current && <NowReading book={current} />}
+        <ShelfRow rowH={readingH} label="Reading">
+          {current && <FaceOutBook book={current} height={Math.round(140 * scale)} onPress={() => document.getElementById('log-now')?.focus()} />}
           {by('reading').map(spine)}
           {!current && !by('reading').length && <p className="self-center py-6 text-sm text-[#f3dfc4]">Nothing on the go. Start a book from below, or add one.</p>}
-          <div className="ml-auto flex items-end gap-2"><Candle size={phone ? 52 : 66} /><Cat size={phone ? 54 : 70} /></div>
+          <div className="ml-auto flex items-end gap-2"><Candle size={Math.min(phone ? 52 : 66, readingH - 8)} /><Cat size={Math.min(phone ? 54 : 70, readingH - 8)} /></div>
         </ShelfRow>
-        <ShelfRow rowH={rowH} label="Want to read">
+        <ShelfRow rowH={rowFor(by('want').length, 64)} label="Want to read">
           {by('want').map(spine)}
           {!by('want').length && <p className="self-center py-6 text-sm text-[#f3dfc4]">Books you'd like to read will wait here.</p>}
-          <div className="ml-auto"><Plant size={phone ? 70 : 92} /></div>
+          <div className="ml-auto"><Plant size={by('want').length ? (phone ? 70 : 92) : 58} /></div>
         </ShelfRow>
-        <ShelfRow rowH={rowH} label="Finished">
+        <ShelfRow rowH={rowFor(by('finished').length, 100)} label="Finished">
           {by('finished').map(spine)}
           {!by('finished').length && <p className="self-center py-6 text-sm text-[#f3dfc4]">Finished books come to rest here.</p>}
           <div className="mb-1 ml-auto"><GoalFrame year={year} done={done} goal={goal} onClick={() => setGoalOpen(true)} /></div>

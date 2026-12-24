@@ -44,7 +44,7 @@ export function Today() {
   const date = new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className="space-y-4 md:space-y-6">
+    <div className="space-y-3 md:space-y-6">
       <Meadow
         time={time} timeSetting={settings.time} onTimeSetting={(t) => setSettings({ time: t })}
         greeting={greeting} date={date}
@@ -57,14 +57,14 @@ export function Today() {
         <HabitsCard views={views} onTap={(id) => tap(id)} onEdit={setEditing} onAdd={() => setEditing('new')} onManage={() => setManaging(true)} />
       </div>
       {/* desktop: water fills two rows on the left; mood across the top right, sleep and breathe under it */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:gap-6 xl:grid-cols-4">
         <WaterCard time={time} />
         <MoodCard />
         <SleepCard />
         <BreatheCard />
       </div>
       {/* library across two columns, money and vision beside it */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-6 xl:grid-cols-4">
         <LibraryCard />
         <MoneyCard />
         <VisionCard />
