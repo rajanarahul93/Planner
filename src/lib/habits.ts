@@ -13,6 +13,8 @@ export interface Habit {
   unit?: string
   order: number
   archived: boolean
+  /** Habits a card logs into (the water card, breathe). Kept across renames. */
+  role?: 'water' | 'meditate'
 }
 
 /** One row per habit per local day. value: check 0|1, count n, timer seconds. */
@@ -86,9 +88,9 @@ export const HABIT_COLORS: Record<string, { tint: string; fill: string; petal: s
 }
 
 export const STARTER_HABITS: Omit<Habit, 'id' | 'order'>[] = [
-  { name: 'Drink water', icon: 'glass-water', color: 'sky', type: 'count', target: 8, unit: 'glasses', archived: false },
+  { name: 'Drink water', icon: 'glass-water', color: 'sky', type: 'count', target: 8, unit: 'glasses', archived: false, role: 'water' },
   { name: 'Read', icon: 'book-open', color: 'peach', type: 'count', target: 20, unit: 'pages', archived: false },
-  { name: 'Meditate', icon: 'flower', color: 'lilac', type: 'timer', target: 10, archived: false },
+  { name: 'Meditate', icon: 'flower', color: 'lilac', type: 'timer', target: 10, archived: false, role: 'meditate' },
   { name: 'Stretch', icon: 'person-standing', color: 'sage', type: 'check', target: 1, archived: false },
   { name: 'Journal', icon: 'notebook-pen', color: 'rose', type: 'check', target: 1, archived: false },
 ]

@@ -6,6 +6,8 @@ import { Meadow } from '../scene/Meadow'
 import { timeFromClock } from '../scene/palette'
 import { HabitsCard, type HabitView } from '../cards/HabitsCard'
 import { HabitDialog, ManageDialog } from '../cards/HabitDialog'
+import { WaterCard } from '../cards/WaterCard'
+import { BreatheCard, MoodCard, SleepCard } from '../cards/DayCards'
 
 const actionText = (h: Habit, p: number, running: boolean) =>
   h.type === 'check' ? (p >= 1 ? 'Press to mark not done' : 'Press to mark done')
@@ -50,6 +52,13 @@ export function Today() {
       />
       <div className="grid grid-cols-1 gap-4 md:gap-6">
         <HabitsCard views={views} onTap={(id) => tap(id)} onEdit={setEditing} onAdd={() => setEditing('new')} onManage={() => setManaging(true)} />
+      </div>
+      {/* desktop: water fills two rows on the left; mood across the top right, sleep and breathe under it */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-4">
+        <WaterCard time={time} />
+        <MoodCard />
+        <SleepCard />
+        <BreatheCard />
       </div>
       {editing && <HabitDialog habit={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {managing && <ManageDialog onClose={() => setManaging(false)} onEdit={(h) => { setManaging(false); setEditing(h) }} />}
