@@ -1,13 +1,19 @@
-import { useEffect } from 'react'
-import { NavLink } from 'react-router'
-import { Sun } from 'lucide-react'
+import { lazy, Suspense, useEffect } from 'react'
+import { NavLink, Route, Routes } from 'react-router'
+import { LibraryBig, Sun } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
 import { Today } from './Today'
 
+const LibraryPage = lazy(() => import('../library/LibraryPage'))
+
 // Rail items appear as their pages are built (calendar, journal… arrive in phase 4).
-const NAV = [{ to: '/app', label: 'Today', icon: Sun }]
+const NAV = [
+  { to: '/app', label: 'Today', icon: Sun },
+  { to: '/app/library', label: 'Library', icon: LibraryBig },
+]
+const Loading = () => <div className="h-[340px] animate-pulse rounded-[28px] bg-paper-2" aria-label="Loading" />
 
 export function AppShell() {
   const load = useStore((s) => s.load)
@@ -33,7 +39,7 @@ export function AppShell() {
       <nav aria-label="Main" className="fixed z-30 flex bg-card/90 backdrop-blur-md max-md:inset-x-0 max-md:bottom-0 max-md:justify-around max-md:border-t max-md:border-line max-md:pb-[env(safe-area-inset-bottom)] md:inset-y-3 md:left-3 md:w-14 md:flex-col md:items-center md:gap-2 md:rounded-[22px] md:py-3 md:shadow-soft">
         <div className="mb-3 max-md:hidden"><Logo size={34} /></div>
         {NAV.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={to} end title={label} className={({ isActive }) =>
+          <NavLink key={to} to={to} end={to === '/app'} title={label} className={({ isActive }) =>
             `grid place-items-center rounded-2xl px-4 py-2 text-ink-soft transition-colors md:size-11 md:p-0 ${isActive ? 'bg-paper-2 text-ink' : 'hover:bg-paper-2/60'}`}>
             <Icon size={22} aria-hidden />
             <span className="text-[11px] font-medium md:sr-only">{label}</span>
@@ -41,7 +47,14 @@ export function AppShell() {
         ))}
       </nav>
       <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-28 md:px-6 md:pt-4 md:pb-10">
-        {ready ? <Today /> : <div className="h-[340px] animate-pulse rounded-[28px] bg-paper-2" aria-label="Loading" />}
+        {ready ? (
+          <Suspense fallback={<Loading />}>
+            <Routes>
+              <Route index element={<Today />} />
+              <Route path="library" element={<LibraryPage />} />
+            </Routes>
+          </Suspense>
+        ) : <Loading />}
       </main>
       <Toast />
     </div>

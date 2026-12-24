@@ -11,8 +11,8 @@ const settle = () => new Promise((r) => setTimeout(r, 30))
 const S = () => useStore.getState()
 const byRole = (role: Habit['role']) => S().habits.find((h) => h.role === role)!
 
-describe('upgrading the phase 1 database', () => {
-  it('keeps every row and adds the new tables', async () => {
+describe('upgrading older databases', () => {
+  it('v1 (phase 1): keeps every row and adds the new tables', async () => {
     const v1 = new Dexie('phase1-copy')
     v1.version(1).stores({ habits: 'id, order', entries: 'id, habitId, day', timers: 'habitId', settings: 'key' })
     await v1.open()
@@ -30,10 +30,10 @@ describe('upgrading the phase 1 database', () => {
 
     const v2 = new HearthDB('phase1-copy')
     await v2.open()
-    expect(v2.verno).toBe(2)
+    expect(v2.verno).toBe(3)
     const after = await v2.habits.orderBy('order').toArray()
     expect(after.map((h) => [h.id, h.name, h.archived, h.role])).toEqual([
-      ['w', 'Drink water', false, 'water'], ['m', 'Meditate', false, 'meditate'], ['m2', 'Meditate again', false, undefined], ['r', 'Read', true, undefined],
+      ['w', 'Drink water', false, 'water'], ['m', 'Meditate', false, 'meditate'], ['m2', 'Meditate again', false, undefined], ['r', 'Read', true, 'read'],
     ])
     expect(await v2.entries.count()).toBe(2)
     expect((await v2.entries.get('m|2026-12-01'))?.value).toBe(300)
@@ -42,7 +42,34 @@ describe('upgrading the phase 1 database', () => {
     await v2.sleep.put({ day: '2026-12-01', minutes: 450 })
     await v2.moods.put({ day: '2026-12-01', mood: 4, note: '' })
     expect(await v2.sleep.count()).toBe(1)
+    await v2.books.put({ id: 'b', title: 'T', author: '', pages: 10, page: 0, status: 'want', addedAt: 1, log: {} })
+    expect(await v2.books.count()).toBe(1)
     v2.close()
+  })
+
+  it('v2 (phase 2): keeps habits, entries, sleep, moods and roles; tags the Read habit', async () => {
+    const v2 = new Dexie('phase2-copy')
+    v2.version(1).stores({ habits: 'id, order', entries: 'id, habitId, day', timers: 'habitId', settings: 'key' })
+    v2.version(2).stores({ sleep: 'day', moods: 'day' })
+    await v2.open()
+    await v2.table('habits').bulkPut([
+      { id: 'w', name: 'Water', icon: 'glass-water', color: 'sky', type: 'count', target: 8, order: 0, archived: false, role: 'water' },
+      { id: 'r', name: 'Reading time', icon: 'book-open', color: 'peach', type: 'count', target: 20, unit: 'pages', order: 1, archived: false },
+    ])
+    await v2.table('entries').put({ id: 'r|2026-12-20', habitId: 'r', day: '2026-12-20', value: 14 })
+    await v2.table('sleep').put({ day: '2026-12-20', minutes: 465 })
+    await v2.table('moods').put({ day: '2026-12-20', mood: 2, note: 'tired' })
+    v2.close()
+
+    const v3 = new HearthDB('phase2-copy')
+    await v3.open()
+    expect(v3.verno).toBe(3)
+    expect((await v3.habits.orderBy('order').toArray()).map((h) => [h.id, h.role])).toEqual([['w', 'water'], ['r', 'read']])
+    expect((await v3.entries.get('r|2026-12-20'))?.value).toBe(14)
+    expect(await v3.sleep.get('2026-12-20')).toEqual({ day: '2026-12-20', minutes: 465 })
+    expect(await v3.moods.get('2026-12-20')).toEqual({ day: '2026-12-20', mood: 2, note: 'tired' })
+    expect(await Promise.all([v3.books.count(), v3.expenses.count(), v3.vision.count(), v3.photos.count(), v3.prefs.count()])).toEqual([0, 0, 0, 0, 0])
+    v3.close()
   })
 })
 

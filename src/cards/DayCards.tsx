@@ -10,7 +10,10 @@ import { SKY } from '../scene/palette'
 import { useStore } from '../store'
 
 // One light for all three cards, from the upper left like the water card's window: a soft tint, brighter where the light falls.
-const TINT = {
+export const TINT = {
+  library: ['#fbefe0', '#efd9bd'],
+  money: ['#f1f5e8', '#dfe8cf'],
+  vision: ['#fdf0ec', '#f2d9d0'],
   mood: ['#fdf1e6', '#f5dccb'],
   sleep: ['#f0f0f9', '#dcdcf0'],
   breathe: ['#f7effa', '#e8daf2'],
@@ -20,13 +23,18 @@ const tinted = ([hi, lo]: readonly [string, string]) => ({
   boxShadow: 'inset 1px 1px 0 rgb(255 255 255 / 0.8), inset -1px -1px 0 rgb(46 36 25 / 0.05), 0 10px 30px -12px rgb(var(--shadow) / 0.35)',
 })
 
-function Card({ id, title, sub, tint, className = '', children }: { id: string; title: string; sub?: ReactNode; tint: keyof typeof TINT; className?: string; children: ReactNode }) {
+export function Card({ id, title, sub, tint, className = '', action, children }: { id: string; title: string; sub?: ReactNode; action?: ReactNode; tint: keyof typeof TINT; className?: string; children: ReactNode }) {
   const root = useRef<HTMLElement>(null)
   const active = useActive(root)
   return (
     <section ref={root} aria-labelledby={id} data-paused={!active} className={`flex flex-col rounded-[28px] p-4 md:p-6 ${className}`} style={tinted(TINT[tint])}>
-      <h2 id={id} className="font-serif text-3xl">{title}</h2>
-      {sub && <p className="text-[13px] font-medium text-ink-soft">{sub}</p>}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id={id} className="font-serif text-3xl">{title}</h2>
+          {sub && <p className="text-[13px] font-medium text-ink-soft">{sub}</p>}
+        </div>
+        {action}
+      </div>
       {children}
     </section>
   )

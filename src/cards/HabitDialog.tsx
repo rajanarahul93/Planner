@@ -6,7 +6,7 @@ import { useStore } from '../store'
 import { HABIT_ICONS, iconFor } from '../ui/icons'
 
 /** Native <dialog>: focus trap, Esc to close and inert background for free. */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return (
@@ -28,7 +28,7 @@ const TYPES: { t: HabitType; label: string; hint: string }[] = [
   { t: 'count', label: 'Count', hint: 'e.g. 8 glasses' },
   { t: 'timer', label: 'Timed', hint: 'e.g. 10 minutes' },
 ]
-const field = 'w-full rounded-2xl border border-line bg-paper px-3 py-2.5 text-ink placeholder:text-ink-soft/70'
+export const field = 'w-full rounded-2xl border border-line bg-paper px-3 py-2.5 text-ink placeholder:text-ink-soft/70'
 
 export function HabitDialog({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
   const save = useStore((s) => s.saveHabit)

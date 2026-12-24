@@ -1,14 +1,19 @@
-import Dexie, { type Table } from 'dexie'
+import Dexie, { type Table, type Transaction } from 'dexie'
 import type { Entry, Habit } from './lib/habits'
+import type { Book } from './lib/library'
+import type { Expense } from './lib/money'
+import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 
 export interface TimerRow { habitId: string; startedAt: number }
 export interface SettingRow { key: string; value: unknown }
 
-/** v1 → v2: give the phase 1 water and meditate habits their card roles (first match each). */
+/** Upgrades give older habits their card roles (first match each): water and meditate in v2, read in v3. */
 export const assignRoles = (h: Habit, taken: Set<string>) => {
   if (h.role) { taken.add(h.role); return }
-  const role = h.type === 'count' && /water/i.test(h.name) ? 'water' : h.type === 'timer' && /meditat/i.test(h.name) ? 'meditate' : undefined
+  const role = h.type === 'count' && /water/i.test(h.name) ? 'water'
+    : h.type === 'timer' && /meditat/i.test(h.name) ? 'meditate'
+    : h.type === 'count' && /read/i.test(h.name) ? 'read' : undefined
   if (role && !taken.has(role)) { h.role = role; taken.add(role) }
 }
 
@@ -19,6 +24,11 @@ export class HearthDB extends Dexie {
   settings!: Table<SettingRow, string>
   sleep!: Table<SleepRow, string>
   moods!: Table<MoodRow, string>
+  books!: Table<Book, string>
+  expenses!: Table<Expense, string>
+  vision!: Table<VisionItem, string>
+  photos!: Table<PhotoRow, string>
+  prefs!: Table<SettingRow, string>
   constructor(name = 'hearthbloom') {
     super(name)
     this.version(1).stores({
@@ -28,12 +38,15 @@ export class HearthDB extends Dexie {
       settings: 'key',
     })
     // New tables only; existing tables and rows are kept as they are.
-    this.version(2).stores({ sleep: 'day', moods: 'day' }).upgrade(async (tx) => {
+    const roles = async (tx: Transaction) => {
       const taken = new Set<string>()
       const habits = await tx.table<Habit>('habits').orderBy('order').toArray()
       for (const h of habits) assignRoles(h, taken)
       await tx.table('habits').bulkPut(habits)
-    })
+    }
+    this.version(2).stores({ sleep: 'day', moods: 'day' }).upgrade(roles)
+    // Phase 3: library, money, vision board. prefs holds undoable values (budgets, goal, current book, currency).
+    this.version(3).stores({ books: 'id, status', expenses: 'id, month', vision: 'id, order', photos: 'id', prefs: 'key' }).upgrade(roles)
   }
 }
 

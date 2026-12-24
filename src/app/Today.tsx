@@ -8,6 +8,7 @@ import { HabitsCard, type HabitView } from '../cards/HabitsCard'
 import { HabitDialog, ManageDialog } from '../cards/HabitDialog'
 import { WaterCard } from '../cards/WaterCard'
 import { BreatheCard, MoodCard, SleepCard } from '../cards/DayCards'
+import { LibraryCard } from '../library/Library'
 
 const actionText = (h: Habit, p: number, running: boolean) =>
   h.type === 'check' ? (p >= 1 ? 'Press to mark not done' : 'Press to mark done')
@@ -59,6 +60,10 @@ export function Today() {
         <MoodCard />
         <SleepCard />
         <BreatheCard />
+      </div>
+      {/* library across two columns, money and vision beside it */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-4">
+        <LibraryCard />
       </div>
       {editing && <HabitDialog habit={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {managing && <ManageDialog onClose={() => setManaging(false)} onEdit={(h) => { setManaging(false); setEditing(h) }} />}
