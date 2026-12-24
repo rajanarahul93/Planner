@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { db, HearthDB } from './db'
 import { dayKey } from './lib/day'
 import { entryId, type Habit } from './lib/habits'
-import { breatheCredit, breathPhase, sleepFromPoint, sleepWeek, snapSleep } from './lib/wellbeing'
+import { breatheCredit, breathPhase, minuteEnds, sleepFromPoint, sleepWeek, snapSleep } from './lib/wellbeing'
 import { useStore } from './store'
 
 const settle = () => new Promise((r) => setTimeout(r, 30))
@@ -98,16 +98,28 @@ describe('phase 2 cards in the store', () => {
     expect(S().moods[day].note).toHaveLength(80)
   })
 
-  it('breathe: books finished minutes to meditate, nothing when meditate is archived', () => {
+  it('breathe: each finished minute books to the day it ended, one undo step per session', () => {
+    const m = byRole('meditate')
+    const night = new Date(2026, 11, 24, 23, 58, 30).getTime() // a session from 23:58:30
+    const ends = minuteEnds(night, night + 3.5 * 60_000, [])
+    expect(ends.map((t) => dayKey(t))).toEqual(['2026-12-24', '2026-12-25', '2026-12-25'])
+    const before = { a: S().entries[entryId(m.id, '2026-12-24')]?.value ?? 0, b: S().entries[entryId(m.id, '2026-12-25')]?.value ?? 0 }
+    // booked minute by minute, as the card does
+    ends.forEach((t, i) => S().logBreath([t], 'session-1', i + 1))
+    expect(S().entries[entryId(m.id, '2026-12-24')].value).toBe(before.a + 60)
+    expect(S().entries[entryId(m.id, '2026-12-25')].value).toBe(before.b + 120)
+    expect(S().toast?.label).toMatch(/3 min/)
+    S().undo() // the whole session, both days
+    expect(S().entries[entryId(m.id, '2026-12-24')]?.value ?? 0).toBe(before.a)
+    expect(S().entries[entryId(m.id, '2026-12-25')]?.value ?? 0).toBe(before.b)
+  })
+
+  it('breathe: nothing is booked when meditate is archived', () => {
     const m = byRole('meditate')
     const id = entryId(m.id, dayKey())
     const before = S().entries[id]?.value ?? 0
-    expect(S().logBreath(3)).toBe(true)
-    expect(S().entries[id].value).toBe(before + 180)
-    S().undo()
-    expect(S().entries[id]?.value ?? 0).toBe(before)
     S().setArchived(m.id, true)
-    expect(S().logBreath(2)).toBe(false)
+    expect(S().logBreath([Date.now()], 'session-2', 1)).toBe(false)
     expect(S().entries[id]?.value ?? 0).toBe(before)
     S().setArchived(m.id, false)
   })
@@ -127,6 +139,13 @@ describe('breathe and sleep rules', () => {
     expect(breatheCredit(0, 5 * min, [[-10 * min, 99 * min]])).toBe(0) // timer ran the whole session
     expect(breatheCredit(0, 5 * min, [[2 * min, 4 * min]])).toBe(3) // timer ran for 2 of the 5
     expect(breatheCredit(0, 5 * min, [[4.5 * min, 10 * min]])).toBe(4)
+  })
+  it('minute ends skip the time the meditate timer ran', () => {
+    expect(minuteEnds(0, 3 * min, [])).toEqual([min, 2 * min, 3 * min])
+    // timer ran 1:30–2:30: the second minute finishes a minute late
+    expect(minuteEnds(0, 4 * min, [[1.5 * min, 2.5 * min]])).toEqual([min, 3 * min, 4 * min])
+    expect(minuteEnds(0, 4 * min, [[-min, 9 * min]])).toEqual([])
+    expect(minuteEnds(0, 59_999, [])).toEqual([])
   })
   it('4 s in, 6 s out', () => {
     expect(breathPhase(0)).toMatchObject({ phase: 'in', left: 4 })

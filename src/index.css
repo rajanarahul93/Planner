@@ -61,6 +61,9 @@ button { cursor: pointer; }
 @keyframes breathe { 0% { transform: scale(0.5) rotate(0deg); animation-timing-function: ease-in-out; } 40% { transform: scale(1) rotate(24deg); animation-timing-function: ease-in-out; } 100% { transform: scale(0.5) rotate(0deg); } }
 @keyframes glow { 0%, 100% { opacity: 0.55; } 50% { opacity: 0.9; } }
 
+/* Numbers: Young Serif's old-style figures read 0 as o and 1 as I, so every number uses Figtree's lining figures. */
+.num { font-family: var(--font-sans); font-weight: 650; font-variant-numeric: lining-nums tabular-nums; letter-spacing: -0.02em; }
+
 .loop { animation-timing-function: ease-in-out; animation-iteration-count: infinite; }
 .svg-box { transform-box: fill-box; }
 

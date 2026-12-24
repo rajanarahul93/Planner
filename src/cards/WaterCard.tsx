@@ -3,7 +3,8 @@ import { animate, motion, useMotionValue, useReducedMotion, useSpring, useTransf
 import { GlassWater, Minus, RotateCcw } from 'lucide-react'
 import { entryId, STARTER_HABITS } from '../lib/habits'
 import { useActive, useToday } from '../lib/hooks'
-import { SKY } from '../scene/palette'
+import { MOON_GLOW, SUN_GLOW } from '../scene/sky'
+import { PALETTE, SKY } from '../scene/palette'
 import { useStore, type TimeOfDay } from '../store'
 
 // Glass geometry (viewBox 0 0 380 300). Inner walls taper from the rim to the thick base.
@@ -25,6 +26,25 @@ const WAVE = (() => {
   return `${d} L612 2 L100 2 Z`
 })()
 
+// The card is a wall lit by the window: base colour, the light that spills from the window, and text colours.
+const WALL: Record<TimeOfDay, { wall: string; light: string; frame: string; sill: string; ink?: string; soft?: string; over: string }> = {
+  dawn: { wall: '#efdccf', light: '#ffe2c4', frame: '#f6e7d8', sill: '#e2c9b3', over: '#1d5f92' },
+  day: { wall: '#f2e8d9', light: '#fff9e6', frame: '#f6ecdd', sill: '#e6d3bb', over: '#1d5f92' },
+  dusk: { wall: '#e6cbc0', light: '#ffc79e', frame: '#f0d6c6', sill: '#cfae9c', soft: '#54453a', over: '#1d5592' },
+  night: { wall: '#272e47', light: '#46578a', frame: '#3f4766', sill: '#363c58', ink: '#eef1fa', soft: '#c5cce2', over: '#8fcdf5' },
+}
+// Window sits centred behind the glass and the resting jug (x 110–370); the sun or moon rides where it does in the meadow.
+const WIN = { x: 100, y: 8, w: 280, h: 232 }
+const BODY: Record<TimeOfDay, { x: number; y: number }> = { dawn: { x: 352, y: 74 }, day: { x: 306, y: 44 }, dusk: { x: 134, y: 44 }, night: { x: 332, y: 50 } }
+
+export const wallStyle = (time: TimeOfDay) => {
+  const w = WALL[time]
+  return {
+    background: `radial-gradient(ellipse 75% 62% at 50% 44%, ${w.light} 0%, color-mix(in srgb, ${w.light} 35%, ${w.wall}) 42%, ${w.wall} 78%), ${w.wall}`,
+    ...(w.ink && { '--ink': w.ink }), ...(w.soft && { '--ink-soft': w.soft }), color: 'var(--ink)',
+  } as React.CSSProperties
+}
+
 const BUBBLES = [
   { x: 150, r: 2.2, dur: 3.4, delay: 0 }, { x: 171, r: 1.6, dur: 2.7, delay: 1.1 }, { x: 196, r: 2.6, dur: 3.9, delay: 0.6 },
   { x: 214, r: 1.4, dur: 2.4, delay: 1.9 }, { x: 160, r: 1.2, dur: 2.9, delay: 2.4 }, { x: 205, r: 1.8, dur: 3.1, delay: 0.3 },
@@ -39,7 +59,8 @@ export function WaterCard({ time }: { time: TimeOfDay }) {
 
   return (
     <section ref={root} aria-labelledby="water-h" data-paused={!active}
-      className="relative isolate flex flex-col overflow-clip rounded-[28px] bg-card p-4 shadow-soft md:col-span-2 md:p-6 xl:row-span-2">
+      className="relative isolate flex flex-col overflow-clip rounded-[28px] p-4 shadow-soft transition-[background] duration-700 md:col-span-2 md:p-6 xl:row-span-2"
+      style={wallStyle(time)}>
       {!habit || habit.archived ? (
         <>
           <h2 id="water-h" className="font-serif text-3xl">Water</h2>
@@ -110,6 +131,9 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
   }
 
   const sky = SKY[time]
+  const pal = PALETTE[time]
+  const w = WALL[time]
+  const body = BODY[time]
   const dark = time === 'night' || time === 'dusk'
   const over = value - target
   const marks = Array.from({ length: target }, (_, i) => i + 1)
@@ -122,15 +146,15 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
           <h2 id="water-h" className="font-serif text-3xl">Water</h2>
           <p className="text-[13px] font-medium text-ink-soft">Shares {name} with your habits</p>
         </div>
-        <p className="text-right" aria-live="polite">
-          <span className="font-display text-5xl leading-none tabular-nums">{value}</span>
-          <span className="ml-1 text-[15px] font-medium text-ink-soft">of {target} {unit}</span>
-          {over > 0 && <span className="mt-1 block text-[13px] font-semibold text-[#1f6fa8]">+{over} past your goal</span>}
+        <p className="shrink-0 text-right" aria-live="polite">
+          <span className="num text-5xl leading-none">{value}</span>
+          <span className="ml-1 whitespace-nowrap text-[15px] font-medium text-ink-soft">of {target} {unit}</span>
+          {over > 0 && <span className="mt-1 block text-[13px] font-semibold" style={{ color: WALL[time].over }}>+{over} past your goal</span>}
         </p>
       </div>
 
-      <div className="relative mt-2 flex min-h-[240px] flex-1 items-center justify-center">
-        <svg viewBox="0 0 380 300" className="h-full max-h-[520px] w-full max-w-[660px]" role="img"
+      <div className="relative mt-2 -mx-4 flex min-h-[240px] flex-1 items-center justify-center md:-mx-6">
+        <svg viewBox="40 0 400 300" className="h-full max-h-[540px] w-full max-w-[700px]" role="img"
           aria-label={`A glass, ${Math.min(value, target)} of ${target} ${unit} full`}>
           <defs>
             <linearGradient id="wSky" x1="0" y1="0" x2="0" y2="1">
@@ -153,20 +177,44 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
               <stop offset="0" stopColor="#fff" stopOpacity="0.9" /><stop offset="1" stopColor="#cfe4ef" stopOpacity="0.25" />
             </radialGradient>
             <clipPath id="wInner"><path d={INNER} /></clipPath>
+            <clipPath id="wWin"><rect x={WIN.x} y={WIN.y} width={WIN.w} height={WIN.h} rx="20" /></clipPath>
+            {/* same shading as the meadow's sun and moon: lit from the upper left, soft glow */}
+            <radialGradient id="wSun" cx="0.38" cy="0.34" r="0.7">
+              <stop offset="0" stopColor="#fffdf2" /><stop offset="0.55" stopColor={pal.sun} /><stop offset="1" stopColor={`color-mix(in srgb, ${pal.sun} 80%, #e07a3a)`} />
+            </radialGradient>
+            <radialGradient id="wSunGlow"><stop offset="0" stopColor={pal.sun} stopOpacity={SUN_GLOW.peak} /><stop offset="1" stopColor={pal.sun} stopOpacity="0" /></radialGradient>
+            <radialGradient id="wMoon" cx="0.62" cy="0.35" r="0.75">
+              <stop offset="0" stopColor="#fffbea" /><stop offset="0.7" stopColor="#e9e4cf" /><stop offset="1" stopColor="#b9b6a8" />
+            </radialGradient>
+            <radialGradient id="wMoonGlow"><stop offset="0" stopColor="#dce4ff" stopOpacity={MOON_GLOW.peak} /><stop offset="1" stopColor="#dce4ff" stopOpacity="0" /></radialGradient>
             <clipPath id="wBelow"><rect x="0" y="0" width="380" height="300" /></clipPath>
           </defs>
 
           {/* window behind the glass, lit by the time of day */}
-          <rect x="18" y="8" width="250" height="232" rx="20" fill="url(#wSky)" />
-          {dark ? <circle cx="72" cy="58" r="13" fill="#f4f1de" opacity="0.9" /> : <circle cx="72" cy="58" r="20" fill="#fff6d0" opacity="0.85" />}
-          {dark && [[40, 36], [120, 30], [200, 52], [168, 96], [56, 120]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="1.3" fill="#fff" opacity="0.7" />)}
-          <g fill={dark ? '#5a4c64' : '#f3e7d6'}>
-            <rect x="139" y="8" width="7" height="232" />
-            <rect x="18" y="118" width="250" height="7" />
+          <g clipPath="url(#wWin)">
+            <rect x={WIN.x} y={WIN.y} width={WIN.w} height={WIN.h} fill="url(#wSky)" />
+            {time === 'night' && [[128, 34], [176, 22], [214, 58], [262, 30], [372, 96], [118, 104], [360, 160]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="1.3" fill="#fff" opacity="0.75" />)}
+            {time === 'night' ? (
+              <g transform={`translate(${body.x} ${body.y})`}>
+                <circle r={16 * MOON_GLOW.extent} fill="url(#wMoonGlow)" />
+                <circle r="14" fill="url(#wMoon)" />
+                <circle cx="-4" cy="3" r="3" fill="#cfc9b4" opacity="0.7" /><circle cx="4" cy="-5" r="1.8" fill="#d6d0bb" opacity="0.7" /><circle cx="2" cy="7" r="1.4" fill="#d6d0bb" opacity="0.6" />
+              </g>
+            ) : (
+              <g transform={`translate(${body.x} ${body.y})`}>
+                <circle r={18 * SUN_GLOW.extent} fill="url(#wSunGlow)" />
+                <circle r="18" fill="url(#wSun)" />
+              </g>
+            )}
           </g>
-          <rect x="18" y="8" width="250" height="232" rx="20" fill="none" stroke={dark ? '#5a4c64' : '#efe1cd'} strokeWidth="10" />
-          {/* sill and the glass's shadow */}
-          <rect x="0" y="282" width="380" height="18" fill={dark ? '#6c5a55' : '#e8d6bf'} />
+          <g fill={w.frame}>
+            <rect x={WIN.x + WIN.w / 2 - 3.5} y={WIN.y} width="7" height={WIN.h} />
+            <rect x={WIN.x} y="118" width={WIN.w} height="7" />
+          </g>
+          <rect x={WIN.x} y={WIN.y} width={WIN.w} height={WIN.h} rx="20" fill="none" stroke={w.frame} strokeWidth="10" />
+          {/* sill and the glass's shadow, cast away from the window light */}
+          <rect x="40" y="282" width="400" height="18" fill={w.sill} />
+          <rect x="40" y="282" width="400" height="2" fill="#fff" opacity="0.35" />
           <ellipse cx="186" cy="288" rx="78" ry="6" fill="#2e2419" opacity="0.16" />
 
           {/* back of the glass */}
@@ -180,9 +228,10 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
               <g clipPath="url(#wBelow)">
                 <motion.g style={{ y: counter }}>
                   {/* the window's mullion and bottom frame, magnified around the glass centre and lifted */}
-                  <rect x={180 + (139 - 180) * 1.25} y="0" width={7 * 1.3} height="300" fill={dark ? '#7d6b86' : '#fbf3e6'} opacity="0.7" />
-                  <rect x={180 + (139 - 180) * 1.25 + 3} y="0" width="2" height="300" fill="#fff" opacity="0.5" />
-                  <rect x="100" y="226" width="160" height="12" fill={dark ? '#7d6b86' : '#fbf3e6'} opacity="0.55" />
+                  {/* the mullion sits behind the glass's right side (x 240); through the water it is pulled in toward the centre */}
+                  <rect x={180 + (240 - 180) * 0.74 - 4} y="0" width="8" height="300" fill={w.frame} opacity="0.75" />
+                  <rect x={180 + (240 - 180) * 0.74 - 1} y="0" width="2" height="300" fill="#fff" opacity="0.45" />
+                  <rect x="100" y="226" width="160" height="12" fill={w.frame} opacity="0.55" />
                   {!reduce && BUBBLES.map((b, i) => (
                     <circle key={i} cx={b.x} cy={262} r={b.r} fill="#fff" opacity="0.8" className="loop svg-box"
                       style={{ animation: `rise ${b.dur}s linear ${b.delay}s infinite` }} />
@@ -216,7 +265,8 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
                 <g key={k} opacity={0.9}>
                   <line x1={x + 1} x2={x + (k % 2 === 0 || target <= 8 ? 13 : 8)} y1={y + 0.9} y2={y + 0.9} stroke="#24506b" strokeOpacity="0.35" strokeWidth="1.6" strokeLinecap="round" />
                   <line x1={x + 1} x2={x + (k % 2 === 0 || target <= 8 ? 13 : 8)} y1={y} y2={y} stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
-                  {k % labelEvery === 0 && <text x={x + 17} y={y + 3.5} fontSize="10" fontWeight="600" fill={dark ? '#e8f4fb' : '#3d6f8e'} opacity="0.85">{k}</text>}
+                  {/* dark figure on a white halo: readable over the sky, the night window and the water */}
+                  {k % labelEvery === 0 && <text x={x + 17} y={y + 3.5} fontSize="10.5" fontWeight="700" fill="#173e57" stroke="#fff" strokeWidth="3" strokeOpacity="0.92" paintOrder="stroke" strokeLinejoin="round" style={{ fontVariantNumeric: 'lining-nums' }}>{k}</text>}
                 </g>
               )
             })}
@@ -252,7 +302,7 @@ function Glass({ time, name, unit, target, value, onPour, onRemove }: {
 
       <div className="mt-3 flex items-center justify-center gap-3">
         <button type="button" onClick={onRemove} disabled={value === 0} aria-label={`Remove a ${unit.replace(/e?s$/, '')}`} title="Remove one"
-          className="grid size-12 place-items-center rounded-full bg-paper-2 text-ink shadow-soft transition-transform active:scale-95 disabled:opacity-40">
+          className="grid size-12 place-items-center rounded-full bg-paper-2 text-[#2e2419] shadow-soft transition-transform active:scale-95 disabled:opacity-40">
           <Minus size={20} aria-hidden />
         </button>
         <button type="button" onClick={pour}

@@ -43,10 +43,30 @@ export const breathPhase = (elapsed: number) => {
  * Whole finished minutes of a breathing session that the meditate timer didn't already count.
  * busy: the spans the meditate timer was running during the session.
  */
-export const breatheCredit = (start: number, end: number, busy: [number, number][]) => {
-  let overlap = 0
-  for (const [a, b] of busy) overlap += Math.max(0, Math.min(end, b) - Math.max(start, a))
-  return Math.max(0, Math.floor((end - start - overlap) / 60_000))
+export const breatheCredit = (start: number, end: number, busy: [number, number][]) => minuteEnds(start, end, busy).length
+
+/** When each finished minute of a session ended, counting only time outside `busy`; each is booked to its own day. */
+export const minuteEnds = (start: number, end: number, busy: [number, number][]) => {
+  const spans = busy.map(([a, b]) => [Math.max(a, start), Math.min(b, end)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0])
+  const free: [number, number][] = []
+  let cur = start
+  for (const [a, b] of spans) {
+    if (a > cur) free.push([cur, a])
+    cur = Math.max(cur, b)
+  }
+  if (end > cur) free.push([cur, end])
+  const out: number[] = []
+  let have = 0 // ms of the current minute already done
+  for (const [a, b] of free) {
+    let t = a
+    while (t + (60_000 - have) <= b) {
+      t += 60_000 - have
+      out.push(t)
+      have = 0
+    }
+    have += b - t
+  }
+  return out
 }
 
 export const MOODS = [

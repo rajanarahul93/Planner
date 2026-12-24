@@ -36,8 +36,11 @@ interface State {
   addCount: (habitId: string, delta: number, now?: number) => void
   setSleep: (day: string, minutes: number | null) => void
   setMood: (day: string, mood: number | null, note?: string) => void
-  /** Books breathing minutes onto the meditate habit; false when there is no active one to book to. */
-  logBreath: (minutes: number, now?: number) => boolean
+  /**
+   * Books finished breathing minutes onto the meditate habit, each to the day it ended (`ends` are timestamps).
+   * Every call in one session folds into one undo step. False when there is no active meditate habit.
+   */
+  logBreath: (ends: number[], session: string, total: number) => boolean
   undo: () => void
   saveHabit: (h: Omit<Habit, 'id' | 'order' | 'archived'> & { id?: string }) => void
   setArchived: (id: string, archived: boolean) => void
@@ -98,12 +101,12 @@ export const useStore = create<State>((set, get) => {
    * Apply a patch as one undo step. With `merge`, edits with the same key in quick succession
    * (dragging the sleep moon, typing a note) fold into the previous step, which keeps the oldest values.
    */
-  const run = (label: string, p: Patch, merge?: string) => {
+  const run = (label: string, p: Patch, merge?: string, window = 4000) => {
     const inverse = apply(p)
     const now = Date.now()
     set((s) => {
       const top = s.undoStack.at(-1)
-      const fold = merge && top?.merge === merge && now - top.at < 4000
+      const fold = merge && top?.merge === merge && now - top.at < window
       const step = fold
         ? { label, merge, at: now, inverse: Object.fromEntries(Object.keys(inverse).map((t) => [t, { ...inverse[t as keyof Patch], ...top.inverse[t as keyof Patch] }])) as Patch }
         : { label, merge, at: now, inverse }
@@ -206,14 +209,19 @@ export const useStore = create<State>((set, get) => {
       run(noteOnly ? 'Mood note saved' : 'Mood saved', { moods: { [day]: row } }, noteOnly ? `mood-note:${day}` : undefined)
     },
 
-    logBreath: (minutes, now = Date.now()) => {
+    logBreath: (ends, session, total) => {
       const h = get().habits.find((x) => x.role === 'meditate' && !x.archived && x.type === 'timer')
       if (!h) return false
-      if (minutes < 1) return true
-      // shortcut: a session that spans midnight books to the day it ended; sessions are minutes long.
-      const day = dayKey(now)
-      const cur = get().entries[entryId(h.id, day)]?.value ?? 0
-      run(`Breathe: ${minutes} min added to ${h.name}`, countPatch(h, cur + minutes * 60, day))
+      if (!ends.length) return true
+      const entries: Record<string, Entry> = {}
+      for (const t of ends) {
+        const day = dayKey(t)
+        const id = entryId(h.id, day)
+        const cur = entries[id]?.value ?? get().entries[id]?.value ?? 0
+        entries[id] = { id, habitId: h.id, day, value: cur + 60 }
+      }
+      // shortcut: folds only while this session is the newest undo step; anything done in between starts a new step.
+      run(`Breathe: ${total} min added to ${h.name}`, { entries }, `breathe:${session}`, Infinity)
       return true
     },
 

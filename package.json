@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "node --experimental-websocket e2e/sleep-drag.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
