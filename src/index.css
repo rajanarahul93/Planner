@@ -116,3 +116,11 @@ button { cursor: pointer; }
   -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tear) * 1.6) var(--tear) repeat-x;
   mask: linear-gradient(#000 0 0) top / 100% calc(100% - var(--tear)) no-repeat, conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tear) * 1.6) var(--tear) repeat-x;
 }
+
+/* ---------- Vision board: cork, lit from the upper left ---------- */
+.cork { background:
+  radial-gradient(120% 90% at 0% 0%, rgb(255 240 215 / 0.55), transparent 60%),
+  radial-gradient(rgb(120 70 30 / 0.22) 1px, transparent 1.6px) 0 0 / 7px 7px,
+  radial-gradient(rgb(255 230 190 / 0.25) 1px, transparent 1.4px) 3px 4px / 9px 9px,
+  linear-gradient(160deg, #d9ae7c, #c08e5c);
+  box-shadow: inset 0 2px 12px rgb(60 30 10 / 0.35), inset 0 0 0 10px #a47448, inset 0 0 0 12px #8c5e36, 0 14px 30px -14px rgb(46 36 25 / 0.5); }

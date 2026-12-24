@@ -171,6 +171,20 @@ describe('vision photos', () => {
     expect(await db.photos.get(v.photoId!)).toBeTruthy()
     expect(S().vision[v.id].photoId).toBe(v.photoId)
   })
+
+  it('move buttons swap order and board position, and undo puts them back', async () => {
+    await S().saveVision({ title: 'Swap A', step: '', progress: 0, art: 'sea' })
+    await S().saveVision({ title: 'Swap B', step: '', progress: 0, art: 'garden' })
+    const by = (t: string) => Object.values(S().vision).find((x) => x.title === t)!
+    S().moveVision(by('Swap A').id, 0.1, 40)
+    const a = by('Swap A'), b = by('Swap B')
+    S().swapVision(b.id, -1)
+    expect([by('Swap B').order, by('Swap B').x, by('Swap B').y]).toEqual([a.order, 0.1, 40])
+    expect(by('Swap A').order).toBe(b.order)
+    S().undo()
+    expect([by('Swap A').order, by('Swap B').order]).toEqual([a.order, b.order])
+    await settle()
+  })
 })
 
 describe('two tabs', () => {

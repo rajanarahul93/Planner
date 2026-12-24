@@ -78,7 +78,8 @@ interface State {
   saveVision: (v: { id?: string; title: string; step: string; progress: number; art: string }, photo?: Omit<PhotoRow, 'id'> | null) => Promise<boolean>
   deleteVision: (id: string) => void
   moveVision: (id: string, x: number, y: number) => void
-  reorderVision: (ids: string[]) => void
+  /** Swap places (order and board position) with the previous (-1) or next (1) polaroid. */
+  swapVision: (id: string, dir: -1 | 1) => void
   bumpVision: (id: string, delta: number) => void
   undo: () => void
   saveHabit: (h: Omit<Habit, 'id' | 'order' | 'archived'> & { id?: string }) => void
@@ -508,13 +509,14 @@ export const useStore = create<State>((set, get) => {
       if (v && (v.x !== x || v.y !== y)) run(`Moved ${v.title}`, { vision: { [id]: { ...v, x, y } } }, `move:${id}`, 1500)
     },
 
-    reorderVision: (ids) => {
-      const vision: Record<string, VisionItem> = {}
-      ids.forEach((id, order) => {
-        const v = get().vision[id]
-        if (v && v.order !== order) vision[id] = { ...v, order }
+    swapVision: (id, dir) => {
+      const list = Object.values(get().vision).sort((a, b) => a.order - b.order)
+      const i = list.findIndex((v) => v.id === id)
+      const a = list[i], b = list[i + dir]
+      if (!a || !b) return
+      run(`Moved ${a.title} ${dir < 0 ? 'earlier' : 'later'}`, {
+        vision: { [a.id]: { ...a, order: b.order, x: b.x, y: b.y }, [b.id]: { ...b, order: a.order, x: a.x, y: a.y } },
       })
-      if (Object.keys(vision).length) run('Rearranged the board', { vision })
     },
 
     bumpVision: (id, delta) => {
