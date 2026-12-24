@@ -11,14 +11,21 @@ export interface Plan {
   end?: number
   done?: boolean
   at: number
+  /** a goal step sent to the calendar: finishing either finishes both */
+  goalId?: string
+  stepId?: string
 }
 export interface Note { id: string; text: string; pinned: boolean; at: number; updated: number }
 /** `ticked`: writing this page ticked the Journal habit, so clearing the page unticks it. */
 export interface JournalRow { day: DayKey; text: string; good: string[]; updated: number; ticked?: boolean }
 /** A weekly reset, keyed by the Monday of its week. `step` is where to resume (0-3); `done` once finished. */
 export interface ResetRow { week: DayKey; step: number; well: string; wait: string[]; next: string; moved: Record<string, 'move' | 'keep' | 'drop'>; done?: number; updated: number }
-export interface GoalStep { id: string; text: string; done: boolean }
-export interface Goal { id: string; title: string; target?: DayKey; steps: GoalStep[]; at: number; order: number }
+export interface GoalStep { id: string; text: string; done: boolean; planId?: string }
+/** `visionId`: a vision board polaroid that shows this goal's progress. */
+export interface Goal { id: string; title: string; target?: DayKey; steps: GoalStep[]; at: number; order: number; visionId?: string }
+
+/** Progress from the steps, 0..100. */
+export const goalProgress = (g: Pick<Goal, 'steps'>) => (g.steps.length ? Math.round((g.steps.filter((s) => s.done).length / g.steps.length) * 100) : 0)
 
 export const DAY_MIN = 24 * 60
 export const SLOT = 15 // minutes the calendar snaps to

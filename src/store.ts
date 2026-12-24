@@ -6,7 +6,7 @@ import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
 import { budgetFor, budgetKey, DEFAULT_CHIPS, formatMoney, MAX_AMOUNT, monthOf, type Chip, type Expense } from './lib/money'
 import type { Capture } from './lib/capture'
-import { clampTimes, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
+import { clampTimes, goalProgress, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 
@@ -102,6 +102,13 @@ interface State {
   togglePlan: (id: string) => void
   deletePlan: (id: string) => void
   saveNote: (n: { id?: string; text: string; pinned?: boolean }) => void
+  deleteNote: (id: string) => void
+  /** Create or update a goal (title, target, steps, linked polaroid). Returns the id. */
+  saveGoal: (g: Partial<Goal> & { title: string }) => string | null
+  deleteGoal: (id: string) => void
+  toggleStep: (goalId: string, stepId: string) => void
+  /** Put a step in the calendar's task tray, linked both ways. */
+  stepToCalendar: (goalId: string, stepId: string) => void
   /** Autosave a journal day. Future days are refused. Resolves false if it wasn't saved (another tab wrote first). */
   saveJournal: (day: string, text: string, good: string[], now?: number) => Promise<boolean>
   /** Log a habit: check marks it done (never undone), count adds units, timer adds minutes. */
@@ -315,6 +322,18 @@ export const useStore = create<State>((set, get) => {
   }
 
   /** Patch that stops a running timer and books its time onto each local day it spanned. */
+  /** A goal as saved, with its linked polaroid's progress and its calendar tasks' done state kept in step. */
+  const goalPatch = (g: Goal): Patch => {
+    const p: Patch = { goals: { [g.id]: g } }
+    const v = g.visionId ? get().vision[g.visionId] : undefined
+    if (v && v.progress !== goalProgress(g)) p.vision = { [v.id]: { ...v, progress: goalProgress(g) } }
+    for (const s of g.steps) {
+      const t = s.planId ? get().plans[s.planId] : undefined
+      if (t && !!t.done !== s.done) (p.plans ??= {})[t.id] = { ...t, done: s.done }
+    }
+    return p
+  }
+
   const stopTimer = (h: Habit, now: number): Patch => {
     const start = get().timers[h.id]
     if (start == null) return {}
@@ -623,6 +642,8 @@ export const useStore = create<State>((set, get) => {
     bumpVision: (id, delta) => {
       const v = get().vision[id]
       if (!v) return
+      const linked = Object.values(get().goals).find((g) => g.visionId === id)
+      if (linked) return set({ toast: { id: ++toastId, label: `${v.title} follows the goal "${linked.title}". Tick its steps to move it.`, undoable: false } })
       const progress = Math.max(0, Math.min(100, v.progress + delta))
       if (progress !== v.progress) run(`${v.title}: ${progress}%`, { vision: { [id]: { ...v, progress } } }, `progress:${id}`)
     },
@@ -656,7 +677,11 @@ export const useStore = create<State>((set, get) => {
 
     togglePlan: (id) => {
       const p = get().plans[id]
-      if (p) run(p.done ? `${p.title} not done` : `Done: ${p.title}`, { plans: { [id]: { ...p, done: !p.done } } })
+      if (!p) return
+      const g = p.goalId ? get().goals[p.goalId] : undefined
+      const step = g?.steps.find((s) => s.id === p.stepId)
+      if (g && step) return get().toggleStep(g.id, step.id)
+      run(p.done ? `${p.title} not done` : `Done: ${p.title}`, { plans: { [id]: { ...p, done: !p.done } } })
     },
 
     deletePlan: (id) => {
@@ -679,6 +704,54 @@ export const useStore = create<State>((set, get) => {
       if (h && empty && old?.ticked && done) p.entries = { [eid]: null }
       // typing folds into one undo step per day while you keep writing; no toast for every pause
       return run(p.entries ? (empty ? `Cleared the page; ${h!.name} un-done` : `${h!.name} done`) : 'Journal edited', p, `journal:${day}`, 60_000, !!p.entries)
+    },
+
+    saveGoal: (draft) => {
+      const title = draft.title.trim().slice(0, 80)
+      if (!title) return null
+      const old = draft.id ? get().goals[draft.id] : undefined
+      const id = old?.id ?? crypto.randomUUID()
+      const vid = 'visionId' in draft ? draft.visionId : old?.visionId // pass visionId: undefined to unlink
+      const steps = (draft.steps ?? old?.steps ?? []).map((s) => ({ ...s, text: s.text.trim().slice(0, 120) })).filter((s) => s.text).slice(0, 30)
+      const g: Goal = {
+        id, title, steps, at: old?.at ?? Date.now(), order: old?.order ?? Math.max(-1, ...Object.values(get().goals).map((x) => x.order)) + 1,
+        ...(draft.target && /^\d{4}-\d{2}-\d{2}$/.test(draft.target) ? { target: draft.target } : {}),
+        ...(vid && get().vision[vid] ? { visionId: vid } : {}),
+      }
+      if (old && same(old, g)) return id
+      run(old ? `Saved ${title}` : `Goal added: ${title}`, goalPatch(g), old ? `goal:${id}` : undefined)
+      return id
+    },
+
+    deleteGoal: (id) => {
+      const g = get().goals[id]
+      if (!g) return
+      // calendar tasks made from its steps stay, unlinked
+      const plans: Record<string, Plan> = {}
+      for (const s of g.steps) { const p = s.planId ? get().plans[s.planId] : undefined; if (p) { const { goalId: _g, stepId: _s, ...rest } = p; plans[p.id] = rest } }
+      run(`Deleted ${g.title}`, { goals: { [id]: null }, ...(Object.keys(plans).length ? { plans } : {}) })
+    },
+
+    toggleStep: (goalId, stepId) => {
+      const g = get().goals[goalId]
+      const s = g?.steps.find((x) => x.id === stepId)
+      if (!g || !s) return
+      const next = { ...g, steps: g.steps.map((x) => (x.id === stepId ? { ...x, done: !x.done } : x)) }
+      run(s.done ? `${s.text} not done` : `Done: ${s.text} · ${g.title} ${goalProgress(next)}%`, goalPatch(next))
+    },
+
+    stepToCalendar: (goalId, stepId) => {
+      const g = get().goals[goalId]
+      const s = g?.steps.find((x) => x.id === stepId)
+      if (!g || !s || (s.planId && get().plans[s.planId])) return
+      const pid = crypto.randomUUID()
+      const plan: Plan = { id: pid, kind: 'task', title: s.text, at: Date.now(), goalId, stepId, ...(s.done ? { done: true } : {}) }
+      run(`${s.text} is in the calendar's tasks`, { goals: { [goalId]: { ...g, steps: g.steps.map((x) => (x.id === stepId ? { ...x, planId: pid } : x)) } }, plans: { [pid]: plan } })
+    },
+
+    deleteNote: (id) => {
+      const n = get().notes[id]
+      if (n) run('Note deleted', { notes: { [id]: null } })
     },
 
     saveNote: (n) => {

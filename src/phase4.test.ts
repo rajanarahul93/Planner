@@ -214,3 +214,50 @@ describe('journal and the Journal habit', () => {
     expect(!!S().entries[entryId(j.id, d2)]).toBe(true)
   })
 })
+
+describe('goals', () => {
+  it('progress comes from steps; a step in the calendar finishes both ways; a linked polaroid follows; undo restores all', async () => {
+    S().saveVision({ title: 'Run a 10K', step: 'Three runs', progress: 10, art: 'mountain' })
+    await settle()
+    const v = Object.values(S().vision).find((x) => x.title === 'Run a 10K')!
+    const id = S().saveGoal({ title: 'Run a 10K', target: '2027-03-01', visionId: v.id, steps: [
+      { id: 's1', text: 'Buy shoes', done: false }, { id: 's2', text: 'Run 3K', done: false }, { id: 's3', text: 'Run 5K', done: false }, { id: 's4', text: '  ', done: false },
+    ] })!
+    expect(S().goals[id].steps).toHaveLength(3) // blank step dropped
+    expect(S().vision[v.id].progress).toBe(0) // linking shares the goal's progress
+    S().toggleStep(id, 's1')
+    expect(S().vision[v.id].progress).toBe(33)
+    S().stepToCalendar(id, 's2')
+    const pid = S().goals[id].steps[1].planId!
+    expect(S().plans[pid]).toMatchObject({ kind: 'task', title: 'Run 3K', goalId: id })
+    S().togglePlan(pid) // finishing the task finishes the step
+    expect(S().goals[id].steps[1].done).toBe(true)
+    expect(S().vision[v.id].progress).toBe(67)
+    S().toggleStep(id, 's2') // and the other way
+    expect(S().plans[pid].done).toBe(false)
+    S().bumpVision(v.id, 10) // a linked polaroid moves only with its goal
+    expect(S().vision[v.id].progress).toBe(33)
+    S().undo(); S().undo()
+    expect(S().vision[v.id].progress).toBe(33)
+    expect(S().goals[id].steps[1].done).toBe(false)
+    S().deleteGoal(id)
+    expect(S().plans[pid].goalId).toBeUndefined() // its task stays, unlinked
+    S().undo()
+    expect(S().goals[id]).toBeTruthy()
+  })
+})
+
+describe('notes', () => {
+  it('add, pin, edit, delete, undo', () => {
+    S().saveNote({ text: 'Buy a lamp' })
+    const n = Object.values(S().notes).find((x) => x.text === 'Buy a lamp')!
+    S().saveNote({ id: n.id, text: n.text, pinned: true })
+    expect(S().notes[n.id].pinned).toBe(true)
+    S().saveNote({ id: n.id, text: 'Buy a reading lamp' })
+    expect(S().notes[n.id]).toMatchObject({ text: 'Buy a reading lamp', pinned: true })
+    S().deleteNote(n.id)
+    expect(S().notes[n.id]).toBeUndefined()
+    S().undo()
+    expect(S().notes[n.id].text).toBe('Buy a reading lamp')
+  })
+})

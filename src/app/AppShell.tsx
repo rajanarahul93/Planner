@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
-import { CalendarDays, Ellipsis, NotebookPen, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Ellipsis, Flag, NotebookPen, StickyNote, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
@@ -12,6 +12,8 @@ const MoneyPage = lazy(() => import('../money/MoneyPage'))
 const VisionPage = lazy(() => import('../vision/VisionPage'))
 const CalendarPage = lazy(() => import('../calendar/CalendarPage'))
 const JournalPage = lazy(() => import('../journal/JournalPage'))
+const GoalsPage = lazy(() => import('../goals/GoalsPage'))
+const NotesPage = lazy(() => import('../notes/NotesPage'))
 
 // Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
 const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
@@ -21,6 +23,8 @@ const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
   { to: '/app/library', label: 'Library', icon: LibraryBig },
   { to: '/app/money', label: 'Money', icon: Wallet, tab: 4 },
   { to: '/app/vision', label: 'Vision', icon: Sparkles },
+  { to: '/app/goals', label: 'Goals', icon: Flag },
+  { to: '/app/notes', label: 'Notes', icon: StickyNote },
 ]
 // Where each history entry was scrolled to, so Back and Forward return there.
 const scrolled = new Map<string, number>()
@@ -73,7 +77,7 @@ function MoreMenu() {
   const here = MORE.some((n) => pathname.startsWith(n.to))
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-expanded={open} aria-controls="more-menu" onClick={() => setOpen(!open)}
+      <button type="button" data-fly="more" aria-expanded={open} aria-controls="more-menu" onClick={() => setOpen(!open)}
         className={`grid min-h-11 place-items-center rounded-2xl px-3 py-1.5 text-ink-soft ${here || open ? 'bg-paper-2 text-ink' : ''}`}>
         <Ellipsis size={22} aria-hidden /><span className="text-[11px] font-medium">More</span>
       </button>
@@ -148,6 +152,8 @@ export function AppShell() {
               <Route path="vision" element={<VisionPage />} />
               <Route path="calendar" element={<CalendarPage />} />
               <Route path="journal" element={<JournalPage />} />
+              <Route path="goals" element={<GoalsPage />} />
+              <Route path="notes" element={<NotesPage />} />
             </Routes>
           </Suspense>
         ) : <Loading />}

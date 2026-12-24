@@ -39,7 +39,7 @@ function useLook() {
         const h = s.habits.find((x) => x.id === it.habitId)
         return { icon: Sprout, text: h?.type === 'timer' ? `${it.name} +${it.amount} min` : h?.type === 'count' ? `${it.name} +${it.amount}` : `${it.name} done`, target: 'section[aria-labelledby="habits-h"]' }
       }
-      case 'note': return { icon: StickyNote, text: `Note: ${it.text}`, target: '[data-fly="notes"]' }
+      case 'note': return { icon: StickyNote, text: `Note: ${it.text}`, target: '[data-fly="notes"], [data-fly="more"]' }
     }
   }
 }

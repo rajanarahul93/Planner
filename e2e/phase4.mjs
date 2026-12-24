@@ -137,6 +137,24 @@ try {
     await a.until(`document.getElementById('good-0').value === 'Sunlight'`, 'tab two\u2019s words in tab one', 4000)
     b.close()
   })
+
+  await check('notes: a quick-capture note shows on Notes; search narrows it; pin moves it first', async () => {
+    await a.go('app')
+    await a.until(`!!document.getElementById('capture')`, 'quick capture')
+    await type('#capture', 'note: buy a reading lamp; note: call the plumber')
+    await a.until(`document.querySelectorAll('[data-chip]').length === 2`, 'two note chips')
+    await a.js(`document.querySelector('section[aria-labelledby="capture-h"] form button:last-of-type').click(), 1`)
+    await a.go('app/notes')
+    await a.until(`document.querySelectorAll('main li').length === 2`, 'two notes')
+    await type('#note-search', 'lamp')
+    await a.until(`document.querySelectorAll('main li').length === 1 && /reading lamp/.test(document.querySelector('main li').textContent)`, 'search to narrow to one')
+    await a.fill('#note-search', '')
+    await a.until(`document.querySelectorAll('main li').length === 2`, 'both again')
+    const last = await a.js(`document.querySelectorAll('main li')[1].textContent`)
+    await a.js(`document.querySelectorAll('main li')[1].querySelector('[aria-label="Pin note"]').click(), 1`)
+    const key = last.includes('plumber') ? 'plumber' : 'lamp'
+    await a.until(`document.querySelectorAll('main li')[0].textContent.includes('${key}')`, 'the pinned note first')
+  })
 } finally {
   chrome.kill()
   await server.close()
