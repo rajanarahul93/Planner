@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, HardDrive, ShieldCheck, Upload } from 'lucide-react'
 import { field, Modal } from '../cards/HabitDialog'
-import { db } from '../db'
+import { AccountDB, db } from '../db'
 import { BACKUP_MAX_BYTES, backupName, makeBackup, parseBackup, type Parsed } from '../lib/backup'
 import { useNow } from '../lib/hooks'
 import { useStore, type Settings } from '../store'
+
+// sync builds only: in the live build this is null and the account code isn't bundled
+const AccountSection = import.meta.env.VITE_SYNC ? lazy(() => import('./Account')) : null
 
 const TIMES: { v: Settings['time']; label: string }[] = [
   { v: 'auto', label: 'Follow the clock' }, { v: 'dawn', label: 'Dawn' }, { v: 'day', label: 'Day' }, { v: 'dusk', label: 'Dusk' }, { v: 'night', label: 'Night' },
@@ -66,6 +69,8 @@ export default function SettingsPage() {
   const file = useRef<HTMLInputElement>(null)
   const saveName = () => { const n = name.trim().slice(0, 40); if (n !== settings.name) setSettings({ name: n, asked: true }) }
 
+  const signedIn = db instanceof AccountDB
+  const backedUp = !!settings.lastBackup && now - settings.lastBackup < 30 * 60_000
   const exportAll = async () => {
     setBusy('export'); setProblem('')
     try {
@@ -98,7 +103,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-4 md:space-y-6">
       <header className="px-1">
         <h1 className="font-display text-4xl md:text-5xl">Settings</h1>
-        <p className="text-ink-soft">Everything here stays on this device.</p>
+        <p className="text-ink-soft">{signedIn ? 'Your name and the time of day sync to your other devices; the rest stays on this one.' : 'Everything here stays on this device.'}</p>
       </header>
 
       <Section id="you-h" title="You">
@@ -120,6 +125,8 @@ export default function SettingsPage() {
           <p className="mt-2 text-sm text-ink-soft">Reduce motion stills the swaying, drifting and flying, and makes changes fade instead of move.</p>
         </div>
       </Section>
+
+      {AccountSection && <Suspense fallback={null}><AccountSection exportAll={exportAll} backedUp={backedUp} /></Suspense>}
 
       <Section id="data-h" title="Your data">
         <div className="flex items-start gap-3 rounded-2xl bg-paper-2/60 p-4">
@@ -162,10 +169,15 @@ export default function SettingsPage() {
           {pending.counts.length
             ? <ul className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm" aria-label="What's in the backup">{pending.counts.map((c) => <li key={c.table}><b className="num">{c.n}</b> {c.label}</li>)}</ul>
             : <p className="mt-2 text-sm text-ink-soft">Nothing yet: it's from a fresh start.</p>}
-          <p className="mt-4 rounded-2xl bg-[#fdf0da] p-3 text-sm">Everything on this device now is replaced by the backup. You can undo it straight after, or export first to keep a copy of what's here.</p>
+          <p className="mt-4 rounded-2xl bg-[#fdf0da] p-3 text-sm">Everything on this device now is replaced by the backup{signedIn ? ', and so is your account on all your devices' : ''}. You can undo it straight after, or export first to keep a copy of what's here.</p>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button onClick={() => setPending(null)} className="h-12 rounded-full px-4 font-semibold text-ink-soft hover:bg-paper-2">Cancel</button>
-            <button onClick={async () => { const b = pending.backup; setPending(null); await restoreBackup(b) }} className="h-12 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-soft">Replace my data</button>
+            <button onClick={async () => {
+              const b = pending.backup; setPending(null)
+              const saved = await restoreBackup(b)
+              // signed in: the import replaces the account too, so other devices stop and ask instead of mixing it with old data
+              if (import.meta.env.VITE_SYNC && saved && db instanceof AccountDB) (await import('../sync/runner')).replaceSoon()
+            }} className="h-12 rounded-full bg-accent px-5 font-semibold text-accent-ink shadow-soft">Replace my data</button>
           </div>
         </Modal>
       )}

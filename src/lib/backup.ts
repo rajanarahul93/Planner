@@ -59,7 +59,7 @@ export const backupName = (now = new Date()) =>
 
 /* ---------------- reading a backup back ---------------- */
 
-const LABEL: Record<BackupTable, [string, string]> = {
+export const LABEL: Record<BackupTable, [string, string]> = {
   habits: ['habit', 'habits'], entries: ['habit log', 'habit logs'], timers: ['running timer', 'running timers'], sleep: ['night of sleep', 'nights of sleep'],
   moods: ['mood', 'moods'], books: ['book', 'books'], expenses: ['expense', 'expenses'], vision: ['polaroid', 'polaroids'], photos: ['photo', 'photos'],
   prefs: ['setting', 'settings'], plans: ['event or task', 'events and tasks'], notes: ['note', 'notes'], journal: ['journal page', 'journal pages'],

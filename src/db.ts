@@ -105,6 +105,16 @@ export class AccountDB extends HearthDB {
 }
 export const accountDbName = (uid: string) => `hearthbloom-u-${uid}`
 
+/** The account signed in on this device (sync builds only), read before anything loads. */
+export interface Account { uid: string; email: string; name?: string; /** chose "keep the account's": this device's own data stayed apart */ kept?: boolean }
+const ACCOUNT = 'hearthbloom-account'
+export const savedAccount = (): Account | null => {
+  if (!import.meta.env.VITE_SYNC) return null
+  try { return JSON.parse(localStorage.getItem(ACCOUNT) ?? 'null') } catch { return null }
+}
+export const saveAccount = (a: Account | null) => (a ? localStorage.setItem(ACCOUNT, JSON.stringify(a)) : localStorage.removeItem(ACCOUNT))
+
 /** The database in use: the device's own, or a signed-in account's. Reassigned only by useDb. */
-export let db: HearthDB = new HearthDB()
+const signedIn = typeof localStorage === 'undefined' ? null : savedAccount()
+export let db: HearthDB = signedIn ? new AccountDB(accountDbName(signedIn.uid)) : new HearthDB()
 export const useDb = (next: HearthDB) => { db.close(); db = next }

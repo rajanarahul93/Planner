@@ -23,6 +23,9 @@ export interface SyncHook {
 }
 let hook: SyncHook | null = null
 export const setSyncHook = (h: SyncHook | null) => { hook = h }
+/** Loading waits for this, so a signed-in account records its changes from the first one. */
+let syncReady: Promise<unknown> = Promise.resolve()
+export const waitForSync = (p: Promise<unknown>) => { syncReady = p.catch(console.error) }
 
 /** The next copy of a repeating task has an id made from this one's, so two devices ticking the same task make the same next task. */
 export const nextTaskId = (id: string) => { const m = /^(.*):(\d+)$/.exec(id); return m ? `${m[1]}:${Number(m[2]) + 1}` : `${id}:2` }
@@ -154,8 +157,8 @@ interface State {
   dismissToast: () => void
   /** Re-read rows (and the shared settings) after sync wrote them, here and in other tabs. */
   refresh: (keys: Partial<Record<TableName, string[]>>, settings?: boolean) => Promise<void>
-  /** Open another database (an account's, or the device's own) and load it in place of this one. */
-  switchDb: (next: HearthDB) => Promise<void>
+  /** Open another database (an account's, or the device's own) and load it in place of this one; `prepare` runs before it loads. */
+  switchDb: (next: HearthDB, prepare?: () => Promise<unknown>) => Promise<void>
 }
 
 /** Everything a fresh load starts from. */
@@ -429,6 +432,7 @@ export const useStore = create<State>((set, get) => {
     celebrate: null,
 
     load: () => (loading ??= (async () => {
+      await syncReady
       // shortcut: starter habits until the phase 5 first-run flow lets the user pick their own.
       // Seeding runs in one transaction so a second tab or a double mount can't seed twice.
       await db.transaction('rw', db.habits, db.settings, async () => {
@@ -990,11 +994,13 @@ export const useStore = create<State>((set, get) => {
       announce(keys, settings)
     },
 
-    switchDb: async (next) => {
+    switchDb: async (next, prepare) => {
       await whenSaved()
+      hook = null
       useDb(next)
       loading = undefined
       set({ ...EMPTY, undoStack: [], toast: null, celebrate: null })
+      await prepare?.()
       await get().load()
     },
 
