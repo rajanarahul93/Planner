@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import './index.css'
+import './firebase'
 import { AppShell } from './app/AppShell'
 import { Logo } from './ui/Logo'
 

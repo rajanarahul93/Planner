@@ -3,3 +3,5 @@ dist
 screenshots
 *.tsbuildinfo
 .claude
+.firebase/
+firebase-debug.log
