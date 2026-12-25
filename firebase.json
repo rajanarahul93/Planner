@@ -34,11 +34,17 @@
     ]
   },
   "emulators": {
+    "firestore": {
+      "port": 8085
+    },
     "hosting": {
       "port": 5050
     },
     "ui": {
       "enabled": false
     }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
   }
 }

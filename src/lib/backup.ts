@@ -1,5 +1,6 @@
 import type { HearthDB } from '../db'
 import type { Settings } from '../store'
+import { LIMITS } from '../sync/limits'
 
 // One file with everything: every table, photos as base64, and the name and time of day.
 // Device-only things (reduce motion, when you last backed up) stay on the device.
@@ -78,8 +79,19 @@ const CHECK: Partial<Record<BackupTable, (r: Row) => string | undefined>> = {
   moods: (r) => !DAY.test(String(r.day)) || ![1, 2, 3, 4, 5].includes(r.mood as number) ? "its mood isn't 1 to 5" : undefined,
   books: (r) => !isStr(r.title, 500) || !isNum(r.pages) || !isNum(r.page) ? 'its title or pages are missing' : undefined,
   expenses: (r) => !isNum(r.amount) || !DAY.test(String(r.day)) ? 'its amount or date is missing' : undefined,
-  journal: (r) => !DAY.test(String(r.day)) || !isStr(r.text, 1_000_000) ? 'its text is missing' : undefined,
+  journal: (r) => !DAY.test(String(r.day)) || typeof r.text !== 'string' ? 'its text is missing' : undefined,
   photos: (r) => !/^image\/(jpeg|png|webp)$/.test(String(r.type)) ? "it isn't a JPEG, PNG or WebP image" : !isStr(r.data, 60_000_000) || (r.data as string).length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(r.data as string) ? 'its picture data is damaged' : undefined,
+}
+
+/** Nothing longer than the cloud accepts (src/sync/limits.ts), so every row that comes in can sync. */
+const tooLong = (t: BackupTable, r: Row): string | undefined => {
+  if (t === 'prefs') return Array.isArray(r.value) && r.value.length > LIMITS.prefs.chips ? `it lists more than ${LIMITS.prefs.chips} items`
+    : typeof r.value === 'string' && r.value.length > LIMITS.key ? `it is longer than ${LIMITS.key} characters` : undefined
+  for (const [f, max] of Object.entries((LIMITS as unknown as Record<string, Record<string, number>>)[t] ?? {})) {
+    const v = r[f]
+    if (typeof v === 'string' && v.length > max) return `its ${f === 'text' ? 'text' : f} is longer than ${max.toLocaleString('en')} characters`
+    if (Array.isArray(v) && v.length > max) return `it has more than ${max} ${f}`
+  }
 }
 
 export type Parsed =
@@ -111,7 +123,7 @@ export function parseBackup(text: string): Parsed {
       if (!isStr(id, 200) || !(id as string)) return { ok: false, error: `The backup's ${where} has no name or date. ${DAMAGED}` }
       if (seen.has(id as string)) return { ok: false, error: `The backup lists ${where} twice. ${DAMAGED}` }
       seen.add(id as string)
-      const bad = CHECK[t]?.(r as Row)
+      const bad = CHECK[t]?.(r as Row) ?? tooLong(t, r as Row)
       if (bad) return { ok: false, error: `The backup's ${where} looks wrong: ${bad}. ${DAMAGED}` }
     }
     tables[t] = rows as Row[]

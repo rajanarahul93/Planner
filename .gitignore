@@ -5,3 +5,4 @@ screenshots
 .claude
 .firebase/
 firebase-debug.log
+firestore-debug.log
