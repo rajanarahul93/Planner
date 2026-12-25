@@ -195,7 +195,7 @@ describe('two tabs', () => {
     // Another tab logs 40 pages: it writes to IndexedDB and announces it.
     await db.books.put({ ...b, page: 40 })
     const other = new BroadcastChannel('hearthbloom')
-    other.postMessage({ books: [b.id] })
+    other.postMessage({ db: 'hearthbloom', keys: { books: [b.id] } })
     await settle(80)
     expect(bookNamed('Shared Book').page).toBe(40) // shows here
 
@@ -211,7 +211,7 @@ describe('two tabs', () => {
     S().logPages(b.id, 10)
     await settle()
     await db.books.put({ ...bookNamed('Shared Book'), page: 100 })
-    other.postMessage({ books: [b.id] })
+    other.postMessage({ db: 'hearthbloom', keys: { books: [b.id] } })
     await settle(80)
     S().undo()
     await settle()
@@ -222,7 +222,7 @@ describe('two tabs', () => {
 
   it('ignores malformed messages', async () => {
     const other = new BroadcastChannel('hearthbloom')
-    other.postMessage({ nope: ['x'], books: 'not-a-list' })
+    other.postMessage({ db: 'hearthbloom', keys: { nope: ['x'], books: 'not-a-list' } })
     other.postMessage('hello')
     await settle(60)
     expect(S().ready).toBe(true)

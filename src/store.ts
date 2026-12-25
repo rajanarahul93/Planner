@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Table } from 'dexie'
-import { db } from './db'
+import { AccountDB, db, useDb, type HearthDB } from './db'
 import { addDays, dayKey, parseDay, splitByDay } from './lib/day'
 import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './lib/habits'
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
@@ -11,6 +11,21 @@ import { clampTimes, goalProgress, nextRepeat, REPEATS, type Goal, type JournalR
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 import { count } from './lib/text'
+
+/**
+ * Sync, when an account is signed in: `record` runs inside the same database step as every change
+ * (so nothing is saved without its upload), and `settings` when the name or time of day changes.
+ */
+export interface SyncHook {
+  tables: string[]
+  record: (p: Patch, before: Patch) => Promise<void>
+  settings: (now: Pick<Settings, 'name' | 'time'>, before: Pick<Settings, 'name' | 'time'>) => Promise<void>
+}
+let hook: SyncHook | null = null
+export const setSyncHook = (h: SyncHook | null) => { hook = h }
+
+/** The next copy of a repeating task has an id made from this one's, so two devices ticking the same task make the same next task. */
+export const nextTaskId = (id: string) => { const m = /^(.*):(\d+)$/.exec(id); return m ? `${m[1]}:${Number(m[2]) + 1}` : `${id}:2` }
 
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
 /** Device preferences (not undoable). `asked`: the welcome already asked for a name. */
@@ -137,6 +152,16 @@ interface State {
   /** Replace everything on this device with a checked backup, as one undo step. */
   restoreBackup: (b: Backup) => Promise<boolean>
   dismissToast: () => void
+  /** Re-read rows (and the shared settings) after sync wrote them, here and in other tabs. */
+  refresh: (keys: Partial<Record<TableName, string[]>>, settings?: boolean) => Promise<void>
+  /** Open another database (an account's, or the device's own) and load it in place of this one. */
+  switchDb: (next: HearthDB) => Promise<void>
+}
+
+/** Everything a fresh load starts from. */
+const EMPTY = {
+  ready: false, habits: [] as Habit[], entries: {}, timers: {}, sleep: {}, moods: {}, books: {}, expenses: {}, vision: {},
+  photos: {}, prefs: {}, plans: {}, notes: {}, journal: {}, goals: {}, resets: {}, settings: { name: '', time: 'auto' } as Settings,
 }
 
 const sortHabits = (hs: Habit[]) => [...hs].sort((a, b) => a.order - b.order)
@@ -189,9 +214,10 @@ const failText = (err: unknown) => {
   return "Couldn't save that change. Try again."
 }
 
-// Other tabs of the app announce what they changed; this tab re-reads those rows.
+// Other tabs of the app announce what they changed; this tab re-reads those rows (of the same database only).
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('hearthbloom') : null
 ;(channel as unknown as { unref?: () => void } | null)?.unref?.() // don't hold Node (tests) open
+const announce = (keys: Partial<Record<string, string[]>>, settings = false) => channel?.postMessage({ db: db.name, keys, settings })
 
 export const pref = <T,>(s: Pick<State, 'prefs'>, key: string, fallback: T): T => (s.prefs[key]?.value as T | undefined) ?? fallback
 export const currentBookId = (s: Pick<State, 'prefs' | 'books'>) => {
@@ -247,6 +273,12 @@ export const useStore = create<State>((set, get) => {
     return inv
   }
 
+  /** The shared name and time of day changed elsewhere: keep this device's own settings, take those two. */
+  const rereadSettings = async () => {
+    const v = (await db.settings.get('settings'))?.value as Partial<Settings> | undefined
+    if (v) set((s) => ({ settings: { ...s.settings, name: v.name ?? s.settings.name, time: v.time ?? s.settings.time } }))
+  }
+
   /** Re-read rows from IndexedDB into memory (after another tab changed them, or a failed write). */
   const reload = async (keys: Partial<Record<TableName, string[]>>) => {
     const ts = (Object.keys(keys) as TableName[]).filter((t) => TABLES.includes(t) && Array.isArray(keys[t]))
@@ -265,7 +297,7 @@ export const useStore = create<State>((set, get) => {
    * Otherwise another tab changed it first: nothing is written, and this tab reloads those rows.
    */
   const persist = (p: Patch, inv: Patch) =>
-    db.transaction('rw', TABLES.map(table), async () => {
+    db.transaction('rw', [...TABLES.map(table), ...(hook?.tables.map((t) => db.table(t)) ?? [])], async () => {
       for (const t of Object.keys(p) as TableName[]) {
         for (const id of Object.keys(p[t] ?? {})) {
           const stored = await table(t).get(id)
@@ -278,13 +310,14 @@ export const useStore = create<State>((set, get) => {
           else await table(t).put(t === 'timers' ? { habitId: id, startedAt: row } : (row as object))
         }
       }
+      await hook?.record(p, inv)
     })
 
   /** Apply in memory now, save in the background; on failure, show why and restore what is stored. */
   const commit = (p: Patch, onFail: () => void, pre?: Patch) => {
     const inverse = pre ?? mem(p)
     const saved = track(persist(p, inverse)).then(
-      () => { channel?.postMessage(keysOf(p)); return true },
+      () => { announce(keysOf(p)); return true },
       async (err) => {
         if (!(err instanceof Conflict)) console.error(err)
         await reload(keysOf(p))
@@ -390,23 +423,7 @@ export const useStore = create<State>((set, get) => {
   const cheer = (bookId: string) => set({ celebrate: { id: ++toastId, bookId } })
 
   return {
-    ready: false,
-    habits: [],
-    entries: {},
-    timers: {},
-    sleep: {},
-    moods: {},
-    books: {},
-    expenses: {},
-    vision: {},
-    photos: {},
-    prefs: {},
-    plans: {},
-    notes: {},
-    journal: {},
-    goals: {},
-    resets: {},
-    settings: { name: '', time: 'auto' },
+    ...EMPTY,
     undoStack: [],
     toast: null,
     celebrate: null,
@@ -415,7 +432,8 @@ export const useStore = create<State>((set, get) => {
       // shortcut: starter habits until the phase 5 first-run flow lets the user pick their own.
       // Seeding runs in one transaction so a second tab or a double mount can't seed twice.
       await db.transaction('rw', db.habits, db.settings, async () => {
-        if (await db.settings.get('seeded')) return
+        // an account's own database starts from its first sign-in choice, never with starter habits
+        if (db instanceof AccountDB || await db.settings.get('seeded')) return
         await db.habits.bulkPut(STARTER_HABITS.map((h, i) => ({ ...h, id: crypto.randomUUID(), order: i })))
         await db.settings.put({ key: 'seeded', value: true })
       })
@@ -433,7 +451,12 @@ export const useStore = create<State>((set, get) => {
         })),
         settings: { ...get().settings, ...(stored.settings as Partial<Settings> | undefined) },
       })
-      if (channel) channel.onmessage = (e: MessageEvent) => { if (e.data && typeof e.data === 'object') reload(e.data).catch(console.error) }
+      if (channel) channel.onmessage = (e: MessageEvent) => {
+        const m = e.data as { db?: string; keys?: Record<string, string[]>; settings?: boolean } | null
+        if (!m || typeof m !== 'object' || m.db !== db.name) return
+        if (m.keys) reload(m.keys).catch(console.error)
+        if (m.settings) rereadSettings().catch(console.error)
+      }
     })()),
 
     tap: (habitId, now = Date.now()) => {
@@ -713,11 +736,12 @@ export const useStore = create<State>((set, get) => {
       if (!p.done) {
         row.doneAt = now
         // a repeating task makes just its next one, once
-        if (p.repeat && !(p.nextId && get().plans[p.nextId])) {
+        // only if it never made one: if its next task was deleted, the series has ended
+        if (p.repeat && !p.nextId) {
           const today = dayKey(now)
           const from = p.day ?? today
           const { done: _d, doneAt: _a, nextId: _n, order: _o, ...rest } = p
-          const next: Plan = { ...rest, id: crypto.randomUUID(), day: nextRepeat(from, p.repeat, today, p.dom ?? Number(from.slice(8))), at: now, ...(p.repeat === 'monthly' ? { dom: p.dom ?? Number(from.slice(8)) } : {}) }
+          const next: Plan = { ...rest, id: nextTaskId(p.id), day: nextRepeat(from, p.repeat, today, p.dom ?? Number(from.slice(8))), at: now, ...(p.repeat === 'monthly' ? { dom: p.dom ?? Number(from.slice(8)) } : {}) }
           row.nextId = next.id
           plans[next.id] = next
           label += `. Next: ${parseDay(next.day!).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`
@@ -949,9 +973,29 @@ export const useStore = create<State>((set, get) => {
     },
 
     setSettings: (s) => {
-      const settings = { ...get().settings, ...s }
+      const before = get().settings
+      const settings = { ...before, ...s }
       set({ settings })
-      track(db.settings.put({ key: 'settings', value: settings })).catch(console.error)
+      const shared = settings.name !== before.name || settings.time !== before.time
+      const h = shared ? hook : null
+      track(db.transaction('rw', [db.settings, ...(h?.tables.map((t) => db.table(t)) ?? [])], async () => {
+        await db.settings.put({ key: 'settings', value: settings })
+        await h?.settings({ name: settings.name, time: settings.time }, { name: before.name, time: before.time })
+      })).then(() => shared && announce({}, true)).catch(console.error)
+    },
+
+    refresh: async (keys, settings) => {
+      await reload(keys)
+      if (settings) await rereadSettings()
+      announce(keys, settings)
+    },
+
+    switchDb: async (next) => {
+      await whenSaved()
+      useDb(next)
+      loading = undefined
+      set({ ...EMPTY, undoStack: [], toast: null, celebrate: null })
+      await get().load()
     },
 
     restoreBackup: (b) => {

@@ -61,4 +61,50 @@ export class HearthDB extends Dexie {
   }
 }
 
-export const db = new HearthDB()
+/** What still has to go up for one row (key `table~key`): edited fields with their edit times, a delete, count changes. */
+export interface OutRow {
+  k: string
+  /** field path -> when it was edited, on the server's clock */
+  f: Record<string, number>
+  del?: boolean
+  /** bumped on every local change, so a confirmed upload only clears what it actually sent */
+  v: number
+  /** the change it was last part of: rows changed together upload together */
+  grp: number
+  /** refused by the cloud: kept here, not retried until the row changes again */
+  aside?: string
+}
+/** What this device last knew of a row in the cloud. */
+export interface SyncMeta {
+  k: string
+  g: number
+  x?: boolean
+  /** the cloud has (or had) this row */
+  c?: boolean
+  /** field path -> edit time, as the cloud has it */
+  u: Record<string, number>
+  /** count shares by device, and timer sessions (habit logs only) */
+  n?: Record<string, number>
+  s?: Record<string, number>
+  /** the journal text the cloud had when this device last saw it */
+  jb?: string
+}
+
+/**
+ * The database for one signed-in account. The same tables, plus what sync needs. The device's own
+ * database (`hearthbloom`) stays at version 5, so an older build can always open it after a rollback.
+ */
+export class AccountDB extends HearthDB {
+  outbox!: Table<OutRow, string>
+  syncmeta!: Table<SyncMeta, string>
+  syncstate!: Table<SettingRow, string>
+  constructor(name: string) {
+    super(name)
+    this.version(6).stores({ outbox: 'k', syncmeta: 'k', syncstate: 'key' })
+  }
+}
+export const accountDbName = (uid: string) => `hearthbloom-u-${uid}`
+
+/** The database in use: the device's own, or a signed-in account's. Reassigned only by useDb. */
+export let db: HearthDB = new HearthDB()
+export const useDb = (next: HearthDB) => { db.close(); db = next }

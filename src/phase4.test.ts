@@ -157,7 +157,7 @@ describe('undo after another tab changed things', () => {
     await db.books.put({ ...S().books[book.id], page: 21, log: { [today]: 21 } })
     await db.plans.put({ ...plan, title: 'Lunch with Asha and Ben' })
     const other = new BroadcastChannel('hearthbloom')
-    other.postMessage({ entries: [eid], books: [book.id], plans: [plan.id] })
+    other.postMessage({ db: 'hearthbloom', keys: { entries: [eid], books: [book.id], plans: [plan.id] } })
     await settle(80)
     S().undo()
     await settle()
