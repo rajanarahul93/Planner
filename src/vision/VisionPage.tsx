@@ -5,6 +5,7 @@ import { field, Modal } from '../cards/HabitDialog'
 import { useMedia } from '../lib/hooks'
 import { ARTS, PHOTO_TYPES, preparePhoto, STORAGE_FULL, type PhotoRow, type VisionItem } from '../lib/vision'
 import { useStore } from '../store'
+import { AccountDB, db } from '../db'
 import { Art, Polaroid, sortedVision, usePhotoUrl } from './Vision'
 
 const CARD = 220
@@ -58,7 +59,9 @@ function VisionDialog({ item, onClose }: { item?: VisionItem; onClose: () => voi
               {shown && <button type="button" onClick={() => setPhoto(null)} className="flex h-11 items-center gap-1.5 rounded-full border border-line px-4 text-sm font-semibold"><X size={16} aria-hidden /> Use a drawing</button>}
             </div>
           </div>
-          <p className="mt-2 text-xs text-ink-soft">Photos are shrunk to 1600px and saved only on this device, without location data.</p>
+          <p className="mt-2 text-xs text-ink-soft">{db instanceof AccountDB
+            ? 'Photos are shrunk to 1600px, without location data. A smaller copy syncs to your other devices.'
+            : 'Photos are shrunk to 1600px and saved only on this device, without location data.'}</p>
           <p role="alert" className="mt-1 text-sm font-semibold text-[#8f3b22]">{error}</p>
         </div>
         {!shown && (
