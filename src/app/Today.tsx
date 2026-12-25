@@ -14,6 +14,7 @@ import { VisionCard } from '../vision/Vision'
 import { QuickCapture } from '../capture/QuickCapture'
 import { ResetPrompt } from '../reset/ResetPrompt'
 import { NamePrompt } from './NamePrompt'
+import { TodoCard } from '../tasks/Tasks'
 
 const actionText = (h: Habit, p: number, running: boolean) =>
   h.type === 'check' ? (p >= 1 ? 'Press to mark not done' : 'Press to mark done')
@@ -59,6 +60,7 @@ export function Today() {
       <NamePrompt />
       <ResetPrompt />
       <QuickCapture />
+      <TodoCard />
       <div className="grid grid-cols-1 gap-4 md:gap-6">
         <HabitsCard views={views} onTap={(id) => tap(id)} onEdit={setEditing} onAdd={() => setEditing('new')} onManage={() => setManaging(true)} />
       </div>

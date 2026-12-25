@@ -14,6 +14,52 @@ export interface Plan {
   /** a goal step sent to the calendar: finishing either finishes both */
   goalId?: string
   stepId?: string
+  /** tasks only */
+  note?: string
+  repeat?: Repeat
+  /** position within its To-do section; lower first */
+  order?: number
+  /** a ticked repeating task points at the one it made, so ticking again never makes a second */
+  nextId?: string
+  doneAt?: number
+  /** monthly repeats: the day of the month they were first set for */
+  dom?: number
+}
+export type Repeat = 'daily' | 'weekdays' | 'weekly' | 'monthly'
+export const REPEATS: { v: Repeat; label: string }[] = [
+  { v: 'daily', label: 'Every day' }, { v: 'weekdays', label: 'Weekdays' }, { v: 'weekly', label: 'Every week' }, { v: 'monthly', label: 'Every month' },
+]
+export const repeatLabel = (r?: Repeat) => REPEATS.find((x) => x.v === r)?.label
+
+const keyOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+/** The day after `day` that the repeat lands on. Monthly keeps the day of the month, or the month's last day (31 Jan → 28 Feb → 31 Mar). */
+const stepRepeat = (day: DayKey, r: Repeat, dom: number): DayKey => {
+  const [y, m, d] = day.split('-').map(Number)
+  if (r === 'monthly') return keyOf(new Date(y, m, Math.min(dom, new Date(y, m + 1, 0).getDate())))
+  const x = new Date(y, m - 1, d + (r === 'weekly' ? 7 : 1))
+  if (r === 'weekdays') while (x.getDay() === 0 || x.getDay() === 6) x.setDate(x.getDate() + 1)
+  return keyOf(x)
+}
+/** When a repeating task comes back after being ticked: its next day that is after today too, so a late tick never leaves a pile of overdue copies. */
+export const nextRepeat = (day: DayKey, r: Repeat, today: DayKey, dom = Number(day.slice(8))) => {
+  let n = stepRepeat(day, r, dom)
+  for (let i = 0; n <= today && i < 5000; i++) n = stepRepeat(n, r, dom)
+  return n
+}
+
+export interface TaskSections { overdue: Plan[]; today: Plan[]; upcoming: Plan[]; none: Plan[]; done: Plan[] }
+const byOrder = (a: Plan, b: Plan) => (a.order ?? Infinity) - (b.order ?? Infinity) || (a.day ?? '').localeCompare(b.day ?? '') || (a.start ?? -1) - (b.start ?? -1) || a.at - b.at
+/** Every task, sorted into the To-do sections. */
+export const taskSections = (plans: Record<string, Plan>, today: DayKey): TaskSections => {
+  const out: TaskSections = { overdue: [], today: [], upcoming: [], none: [], done: [] }
+  for (const p of Object.values(plans)) {
+    if (p.kind !== 'task') continue
+    out[p.done ? 'done' : !p.day ? 'none' : p.day < today ? 'overdue' : p.day === today ? 'today' : 'upcoming'].push(p)
+  }
+  out.overdue.sort(byOrder); out.today.sort(byOrder); out.none.sort(byOrder)
+  out.upcoming.sort((a, b) => a.day!.localeCompare(b.day!) || byOrder(a, b))
+  out.done.sort((a, b) => (b.doneAt ?? b.at) - (a.doneAt ?? a.at))
+  return out
 }
 export interface Note { id: string; text: string; pinned: boolean; at: number; updated: number }
 /** `ticked`: writing this page ticked the Journal habit, so clearing the page unticks it. */

@@ -2,11 +2,12 @@
 // Anything the rules can't read with confidence becomes a task with a reason, never a silent guess.
 import { addDays, parseDay, type DayKey } from './day'
 import { MAX_AMOUNT, parseAmount } from './money'
+import type { Repeat } from './plans'
 import { snapSleep, SLEEP_MAX } from './wellbeing'
 
 export type Capture =
   | { kind: 'event'; title: string; day: DayKey; start: number; end: number }
-  | { kind: 'task'; title: string; day?: DayKey; why?: string }
+  | { kind: 'task'; title: string; day?: DayKey; start?: number; end?: number; repeat?: Repeat; why?: string }
   | { kind: 'expense'; amount: number; label: string; category: string; day: DayKey }
   | { kind: 'reading'; pages: number }
   | { kind: 'water'; glasses: number }
@@ -186,6 +187,15 @@ export function parseOne(seg: string, ctx: CaptureContext): Capture {
     return { kind: 'task', title: cap(clean(t.rest)) || 'Task', ...(d.value ? { day: d.value } : {}), ...(d.bad || t.bad ? { why: d.bad ?? t.bad } : {}) }
   }
 
+  // repeating: "pay rent every month", "water plants every day at 8am" become repeating tasks
+  if ((m = /\b(?:every|each)\s+(day|morning|evening|night|weekday|week|month)\b|\b(daily|weekly|monthly|on weekdays|every weekday)\b/i.exec(s))) {
+    const w = (m[1] ?? m[2]).toLowerCase()
+    const repeat: Repeat = /week ?day/.test(w) ? 'weekdays' : /week/.test(w) ? 'weekly' : /month/.test(w) ? 'monthly' : 'daily'
+    const d = takeDay((s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).trim(), today)
+    const t = takeTime(d.rest)
+    return { kind: 'task', title: cap(clean(t.rest)) || 'Task', repeat, day: d.value ?? today, ...(t.value ? { start: t.value.start, end: t.value.end } : {}), ...(d.bad || t.bad ? { why: d.bad ?? t.bad } : {}) }
+  }
+
   // mood
   if ((m = /^(?:i'?m\s+|i am\s+)?(?:feeling|feel|felt|mood\s*[:\-]?|today (?:was|is|feels))\s+(?:so\s+|really\s+|very\s+|pretty\s+|quite\s+|a bit\s+|kinda\s+)?([a-z-]+|[1-5])\b(.*)$/i.exec(s))) {
     const n = /^[1-5]$/.test(m[1]) ? Number(m[1]) : MOOD_WORDS.find(([, re]) => re.test(m![1]))?.[0]
@@ -258,3 +268,11 @@ export function parseOne(seg: string, ctx: CaptureContext): Capture {
 }
 
 export const parseCapture = (text: string, ctx: CaptureContext) => splitCapture(text).map((seg) => ({ seg, item: parseOne(seg, ctx) }))
+
+/** What a To-do add box makes of one line: "call bank tomorrow" is dated, "pay rent every month" repeats, "dentist 3pm" gets a time. Anything else is just the title. */
+export function taskFrom(text: string, today: DayKey, day?: DayKey): { title: string; day?: DayKey; start?: number; end?: number; repeat?: Repeat } {
+  const r = parseOne(text.slice(0, 200), { today, habits: [] })
+  if (r.kind === 'task' && !r.why) return { title: r.title, day: r.day ?? day, start: r.start, end: r.end, repeat: r.repeat }
+  if (r.kind === 'event') return { title: r.title, day: r.day, start: r.start, end: r.end }
+  return { title: cap(text.trim()), day }
+}

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 import { NotFound } from '../ui/NotFound'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
-import { CalendarDays, Ellipsis, Flag, NotebookPen, Settings as SettingsIcon, StickyNote, Sunrise, TreeDeciduous, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Ellipsis, ListTodo, Flag, NotebookPen, Settings as SettingsIcon, StickyNote, Sunrise, TreeDeciduous, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
@@ -18,11 +18,13 @@ const NotesPage = lazy(() => import('../notes/NotesPage'))
 const ResetPage = lazy(() => import('../reset/ResetPage'))
 const YearPage = lazy(() => import('../year/YearPage'))
 const SettingsPage = lazy(() => import('../settings/SettingsPage'))
+const TasksPage = lazy(() => import('../tasks/TasksPage'))
 
 // Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
 const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
   { to: '/app', label: 'Today', icon: Sun, tab: 1 },
   { to: '/app/calendar', label: 'Calendar', icon: CalendarDays, tab: 2 },
+  { to: '/app/tasks', label: 'To-do', icon: ListTodo },
   { to: '/app/journal', label: 'Journal', icon: NotebookPen, tab: 3 },
   { to: '/app/library', label: 'Library', icon: LibraryBig },
   { to: '/app/money', label: 'Money', icon: Wallet, tab: 4 },
@@ -149,7 +151,7 @@ export function AppShell() {
         ))}
         {MORE.length > 0 && <MoreMenu />}
       </nav>
-      <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-24 md:px-6 md:pt-4 md:pb-10">
+      <main id="main" className="mx-auto max-w-[1400px] px-3 pt-3 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-4 md:pb-10">
         {ready ? (
           <Suspense fallback={<Loading />}>
             <Routes>
@@ -164,6 +166,7 @@ export function AppShell() {
               <Route path="reset" element={<ResetPage />} />
               <Route path="year" element={<YearPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="tasks" element={<TasksPage />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>

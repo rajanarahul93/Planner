@@ -1,13 +1,13 @@
 import { create } from 'zustand'
 import type { Table } from 'dexie'
 import { db } from './db'
-import { addDays, dayKey, splitByDay } from './lib/day'
+import { addDays, dayKey, parseDay, splitByDay } from './lib/day'
 import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './lib/habits'
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
 import { budgetFor, budgetKey, DEFAULT_CHIPS, formatMoney, MAX_AMOUNT, monthOf, type Chip, type Expense } from './lib/money'
 import { BACKUP_TABLES, rowsOf, type Backup, type BackupTable } from './lib/backup'
 import type { Capture } from './lib/capture'
-import { clampTimes, goalProgress, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
+import { clampTimes, goalProgress, nextRepeat, REPEATS, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
 import { count } from './lib/text'
@@ -103,7 +103,11 @@ interface State {
   savePlan: (p: Partial<Plan> & { title: string; kind: Plan['kind'] }) => string | null
   /** Move or resize (same id in quick succession folds into one undo step); start null sends a task back to the tray. */
   placePlan: (id: string, day: string, start: number | null, end?: number) => void
-  togglePlan: (id: string) => void
+  togglePlan: (id: string, now?: number) => void
+  /** One tap: the task moves to tomorrow, keeping its time. */
+  taskTomorrow: (id: string, now?: number) => void
+  /** Save the To-do order of these tasks, first to last. */
+  reorderTasks: (ids: string[]) => void
   deletePlan: (id: string) => void
   saveNote: (n: { id?: string; text: string; pinned?: boolean }) => void
   deleteNote: (id: string) => void
@@ -670,6 +674,10 @@ export const useStore = create<State>((set, get) => {
       else { delete row.start; delete row.end }
       if (row.kind === 'event' && (row.start == null || !row.day)) return null
       if (!row.day) delete row.day
+      const note = (row.note ?? '').trim().slice(0, 500)
+      if (note) row.note = note; else delete row.note
+      if (row.kind !== 'task' || !REPEATS.some((r) => r.v === row.repeat)) { delete row.repeat; delete row.dom }
+      if (!row.done) delete row.doneAt
       run(old ? `Saved ${row.title}` : row.kind === 'event' ? `Added ${row.title}` : `Task: ${row.title}`, { plans: { [id]: row } })
       return id
     },
@@ -688,13 +696,48 @@ export const useStore = create<State>((set, get) => {
       run(label, { plans: { [id]: row } }, `place:${id}`, 1500)
     },
 
-    togglePlan: (id) => {
+    togglePlan: (id, now = Date.now()) => {
       const p = get().plans[id]
       if (!p) return
       const g = p.goalId ? get().goals[p.goalId] : undefined
       const step = g?.steps.find((s) => s.id === p.stepId)
       if (g && step) return get().toggleStep(g.id, step.id)
-      run(p.done ? `${p.title} not done` : `Done: ${p.title}`, { plans: { [id]: { ...p, done: !p.done } } })
+      const plans: Record<string, Plan | null> = {}
+      const row: Plan = { ...p, done: !p.done }
+      let label = p.done ? `${p.title} not done` : `Done: ${p.title}`
+      if (!p.done) {
+        row.doneAt = now
+        // a repeating task makes just its next one, once
+        if (p.repeat && !(p.nextId && get().plans[p.nextId])) {
+          const today = dayKey(now)
+          const from = p.day ?? today
+          const { done: _d, doneAt: _a, nextId: _n, order: _o, ...rest } = p
+          const next: Plan = { ...rest, id: crypto.randomUUID(), day: nextRepeat(from, p.repeat, today, p.dom ?? Number(from.slice(8))), at: now, ...(p.repeat === 'monthly' ? { dom: p.dom ?? Number(from.slice(8)) } : {}) }
+          row.nextId = next.id
+          plans[next.id] = next
+          label += `. Next: ${parseDay(next.day!).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}`
+        }
+      } else {
+        delete row.doneAt
+        // unticking takes back the copy the tick made, if it's still waiting
+        const n = p.nextId ? get().plans[p.nextId] : undefined
+        if (n && !n.done) { plans[n.id] = null; delete row.nextId }
+      }
+      plans[id] = row
+      run(label, { plans })
+    },
+
+    taskTomorrow: (id, now = Date.now()) => {
+      const p = get().plans[id]
+      const day = addDays(dayKey(now), 1)
+      if (!p || p.kind !== 'task' || p.day === day) return
+      run(`${p.title} moved to tomorrow`, { plans: { [id]: { ...p, day } } })
+    },
+
+    reorderTasks: (ids) => {
+      const plans: Record<string, Plan> = {}
+      ids.forEach((id, i) => { const p = get().plans[id]; if (p && p.order !== i) plans[id] = { ...p, order: i } })
+      if (Object.keys(plans).length) run('Reordered your to-do list', { plans }, 'reorder', 1500)
     },
 
     deletePlan: (id) => {
@@ -759,7 +802,7 @@ export const useStore = create<State>((set, get) => {
       if (!g || !s || (s.planId && get().plans[s.planId])) return
       const pid = crypto.randomUUID()
       const plan: Plan = { id: pid, kind: 'task', title: s.text, at: Date.now(), goalId, stepId, ...(s.done ? { done: true } : {}) }
-      run(`${s.text} is in the calendar's tasks`, { goals: { [goalId]: { ...g, steps: g.steps.map((x) => (x.id === stepId ? { ...x, planId: pid } : x)) } }, plans: { [pid]: plan } })
+      run(`${s.text} is on your to-do list`, { goals: { [goalId]: { ...g, steps: g.steps.map((x) => (x.id === stepId ? { ...x, planId: pid } : x)) } }, plans: { [pid]: plan } })
     },
 
     saveReset: (week, patch) => {
@@ -827,7 +870,7 @@ export const useStore = create<State>((set, get) => {
           const before = Object.keys(grouping!.after).length + JSON.stringify(grouping!.after).length
           switch (it.kind) {
             case 'event': s.savePlan({ kind: 'event', title: it.title, day: it.day, start: it.start, end: it.end }); break
-            case 'task': s.savePlan({ kind: 'task', title: it.title, ...(it.day ? { day: it.day } : {}) }); break
+            case 'task': s.savePlan({ kind: 'task', title: it.title, ...(it.day ? { day: it.day } : {}), ...(it.start != null ? { start: it.start, end: it.end } : {}), ...(it.repeat ? { repeat: it.repeat } : {}) }); break
             case 'expense': get().addExpense({ amount: it.amount, label: it.label, category: it.category, day: it.day }); break
             case 'reading': {
               const cid = currentBookId(get())

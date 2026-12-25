@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { BookOpen, CalendarClock, CircleAlert, GlassWater, ListTodo, Moon, Pencil, Smile, Sparkle, Sprout, StickyNote, Wallet, X } from 'lucide-react'
+import { BookOpen, CalendarClock, CircleAlert, GlassWater, ListTodo, Moon, Repeat2, Pencil, Smile, Sparkle, Sprout, StickyNote, Wallet, X } from 'lucide-react'
 import { MAX_CAPTURE, parseCapture, type Capture } from '../lib/capture'
 import { addDays, dayKey, parseDay } from '../lib/day'
 import { categoryOf, formatMoney } from '../lib/money'
-import { clock } from '../lib/plans'
+import { clock, repeatLabel } from '../lib/plans'
 import { formatSleep, MOODS } from '../lib/wellbeing'
 import { currentBookId, pref, useStore } from '../store'
 import { count } from '../lib/text'
@@ -27,7 +27,7 @@ function useLook() {
   return (it: Capture): Look => {
     switch (it.kind) {
       case 'event': return { icon: CalendarClock, text: `${it.title} · ${dayText(it.day, today)}, ${clock(it.start)}–${clock(it.end)}${it.end > 1440 ? ' (next day)' : ''}`, target: '[data-fly="calendar"]' }
-      case 'task': return { icon: ListTodo, text: `Task: ${it.title}${it.day ? ` · ${dayText(it.day, today)}` : ''}`, warn: it.why, target: '[data-fly="calendar"]' }
+      case 'task': return { icon: it.repeat ? Repeat2 : ListTodo, text: `Task: ${it.title}${it.day ? ` · ${dayText(it.day, today)}` : ''}${it.start != null ? ` · ${clock(it.start)}` : ''}${it.repeat ? ` · ${repeatLabel(it.repeat)!.toLowerCase()}` : ''}`, warn: it.why, target: 'section[aria-labelledby="todo-h"]' }
       case 'expense': return { icon: Wallet, text: `${formatMoney(it.amount, cur)} · ${[...new Set([it.label || categoryOf(it.category).label, categoryOf(it.category).label])].join(' · ')}${it.day !== today ? ` · ${dayText(it.day, today)}` : ''}`, target: 'section[aria-labelledby="money-h"]' }
       case 'reading': return cid ? { icon: BookOpen, text: `${count(it.pages, 'page')} of ${s.books[cid].title}`, target: 'section[aria-labelledby="library-h"]' }
         : active('read') ? { icon: BookOpen, text: `${count(it.pages, 'page')} to ${active('read')!.name}`, target: 'section[aria-labelledby="habits-h"]' }

@@ -104,8 +104,8 @@ function GoalCard({ g, onEdit }: { g: Goal; onEdit: () => void }) {
                 <span className={s.done ? 'text-ink-soft line-through' : ''}>{s.text}</span>
               </label>
               {plan ? (
-                <Link to={plan.day ? `/app/calendar?day=${plan.day}` : '/app/calendar'} className="flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold text-ink-soft hover:bg-white/70" aria-label={`${s.text} is in the calendar${plan.day ? `, ${shortDate(plan.day)}` : ', in the task tray'}. Open the calendar`}>
-                  <CalendarCheck size={16} aria-hidden /> {plan.day ? parseDay(plan.day).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'In tasks'}
+                <Link to={plan.day && plan.start != null ? `/app/calendar?day=${plan.day}` : '/app/tasks'} className="flex h-11 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-semibold text-ink-soft hover:bg-white/70" aria-label={`${s.text} is on your to-do list${plan.day ? `, ${shortDate(plan.day)}` : ''}. Open ${plan.day && plan.start != null ? 'the calendar' : 'To-do'}`}>
+                  <CalendarCheck size={16} aria-hidden /> {plan.day ? parseDay(plan.day).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : 'In To-do'}
                 </Link>
               ) : !s.done && (
                 <button onClick={() => stepToCalendar(g.id, s.id)} aria-label={`Send ${s.text} to the calendar as a task`} title="Send to the calendar" className="grid size-11 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-white/70"><CalendarPlus size={17} aria-hidden /></button>

@@ -17,6 +17,7 @@ export const TINT = {
   mood: ['#fdf1e6', '#f5dccb'],
   sleep: ['#f0f0f9', '#dcdcf0'],
   breathe: ['#f7effa', '#e8daf2'],
+  todo: ['#fbf6e4', '#efe4c6'],
 } as const
 const tinted = ([hi, lo]: readonly [string, string]) => ({
   background: `radial-gradient(130% 95% at 0% 0%, rgb(255 255 255 / 0.75) 0%, transparent 55%), linear-gradient(155deg, ${hi} 0%, ${lo} 100%)`,

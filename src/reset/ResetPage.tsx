@@ -64,13 +64,21 @@ function Question({ id, label, hint, value, onChange, disabled }: { id: string; 
 
 function Leftovers({ open, choices, setChoice, readOnly }: { open: Plan[]; choices: Record<string, Choice>; setChoice: (id: string, c: Choice) => void; readOnly?: boolean }) {
   const today = useToday()
+  const togglePlan = useStore((s) => s.togglePlan)
   if (!open.length) return <p className="mt-3 rounded-2xl bg-paper-2/70 p-4 text-ink-soft">Nothing left over. A clean slate for next week.</p>
   return (
     <ul className="mt-3 space-y-2">
       {open.map((p) => (
         <li key={p.id} className="rounded-2xl bg-[#fbecdc] p-3 shadow-[inset_1px_1px_0_#fff]">
-          <p className="font-medium">{p.title}</p>
-          <p className="text-xs text-ink-soft">{p.day ? (p.day < today ? `Was for ${parseDay(p.day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : parseDay(p.day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })) : 'In the task tray'}</p>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={() => togglePlan(p.id)} disabled={readOnly} aria-label={`${p.title}: mark done`} className="-ml-2 grid size-11 shrink-0 place-items-center rounded-full">
+              <span className="size-6 rounded-full border-2 border-[#b89a72] bg-white/70" />
+            </button>
+            <div className="min-w-0">
+              <p className="font-medium">{p.title}</p>
+              <p className="text-xs text-ink-soft">{p.day ? (p.day < today ? `Was for ${parseDay(p.day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : parseDay(p.day).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })) : 'No date'}</p>
+            </div>
+          </div>
           <fieldset className="mt-2" disabled={readOnly}>
             <legend className="sr-only">What to do with {p.title}</legend>
             <div className="grid grid-cols-3 gap-1 rounded-full bg-white/60 p-1">
