@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NotFound } from '../ui/NotFound'
+import { page } from '../ui/NewVersion'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
 import { CalendarDays, Ellipsis, ListTodo, Flag, NotebookPen, Settings as SettingsIcon, StickyNote, Sunrise, TreeDeciduous, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
@@ -8,17 +9,17 @@ import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
 import { Today } from './Today'
 
-const LibraryPage = lazy(() => import('../library/LibraryPage'))
-const MoneyPage = lazy(() => import('../money/MoneyPage'))
-const VisionPage = lazy(() => import('../vision/VisionPage'))
-const CalendarPage = lazy(() => import('../calendar/CalendarPage'))
-const JournalPage = lazy(() => import('../journal/JournalPage'))
-const GoalsPage = lazy(() => import('../goals/GoalsPage'))
-const NotesPage = lazy(() => import('../notes/NotesPage'))
-const ResetPage = lazy(() => import('../reset/ResetPage'))
-const YearPage = lazy(() => import('../year/YearPage'))
-const SettingsPage = lazy(() => import('../settings/SettingsPage'))
-const TasksPage = lazy(() => import('../tasks/TasksPage'))
+const LibraryPage = page(() => import('../library/LibraryPage'))
+const MoneyPage = page(() => import('../money/MoneyPage'))
+const VisionPage = page(() => import('../vision/VisionPage'))
+const CalendarPage = page(() => import('../calendar/CalendarPage'))
+const JournalPage = page(() => import('../journal/JournalPage'))
+const GoalsPage = page(() => import('../goals/GoalsPage'))
+const NotesPage = page(() => import('../notes/NotesPage'))
+const ResetPage = page(() => import('../reset/ResetPage'))
+const YearPage = page(() => import('../year/YearPage'))
+const SettingsPage = page(() => import('../settings/SettingsPage'))
+const TasksPage = page(() => import('../tasks/TasksPage'))
 
 // Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
 const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [

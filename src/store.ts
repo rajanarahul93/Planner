@@ -199,6 +199,11 @@ export const currentBookId = (s: Pick<State, 'prefs' | 'books'>) => {
   return id && s.books[id]?.status === 'reading' ? id : null
 }
 
+/** Saves still being written, so a reload can wait for them instead of cutting one off. */
+const inflight = new Set<Promise<unknown>>()
+const track = <T,>(p: Promise<T>) => { inflight.add(p); p.finally(() => inflight.delete(p)).catch(() => {}); return p }
+export const whenSaved = () => Promise.allSettled([...inflight])
+
 export const useStore = create<State>((set, get) => {
   /** The row this tab currently holds for t/id, in patch form. */
   const held = (t: TableName, id: string): unknown =>
@@ -278,7 +283,7 @@ export const useStore = create<State>((set, get) => {
   /** Apply in memory now, save in the background; on failure, show why and restore what is stored. */
   const commit = (p: Patch, onFail: () => void, pre?: Patch) => {
     const inverse = pre ?? mem(p)
-    const saved = persist(p, inverse).then(
+    const saved = track(persist(p, inverse)).then(
       () => { channel?.postMessage(keysOf(p)); return true },
       async (err) => {
         if (!(err instanceof Conflict)) console.error(err)
@@ -946,7 +951,7 @@ export const useStore = create<State>((set, get) => {
     setSettings: (s) => {
       const settings = { ...get().settings, ...s }
       set({ settings })
-      db.settings.put({ key: 'settings', value: settings }).catch(console.error)
+      track(db.settings.put({ key: 'settings', value: settings })).catch(console.error)
     },
 
     restoreBackup: (b) => {
