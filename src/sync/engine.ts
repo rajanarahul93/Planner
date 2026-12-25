@@ -16,6 +16,7 @@
 import type { AccountDB, OutRow, SyncMeta } from '../db'
 import type { Patch, SyncHook } from '../store'
 import { LIMITS } from './limits'
+import { shrinkPhoto } from './photo'
 import { changed, describe, flat, fromCloud, isSyncTable, same, SYNC_TABLES, toCloud, unflat, type Fields, type Row, type SyncTable } from './model'
 import { REMOVE, RemoteError, SERVER_TIME, type CloudMeta, type Doc, type Remote, type Write } from './remote'
 
@@ -51,9 +52,14 @@ export interface EngineOpts {
   now?: () => number
   /** how far back each fetch reaches before the last position, in ms */
   overlap?: number
+  /** the smaller copy of a photo that goes to the cloud (the browser's canvas by default) */
+  shrink?: (blob: Blob, w: number, h: number) => Promise<Small>
   /** rows (and shared settings) that sync wrote, for the app to re-read */
   onChange?: (keys: Partial<Record<string, string[]>>, settings: boolean) => void | Promise<void>
 }
+
+export interface Small { data: Uint8Array; w: number; h: number; type: string }
+const isPhoto = (k: string) => k.startsWith('photos~')
 
 export class Engine {
   device = ''
@@ -82,6 +88,7 @@ export class Engine {
     if (!st.device) await this.db.syncstate.put({ key: 'device', value: this.device })
     this.epoch = (st.epoch as number) ?? 0
     this.pos = (st.pos as number | null) ?? null
+    this.ppos = (st.ppos as number | null) ?? null
     this.offset = (st.offset as number) ?? 0
     this.never = st.offset == null
     this.dropped = (st.dropped as number) ?? 0
@@ -115,6 +122,15 @@ export class Engine {
       const was = before.timers?.[h]
       if (v == null && was != null) session.set(h, was)
       else if (v != null && was == null) session.set(h, v)
+    }
+    for (const [k, v] of Object.entries(p.photos ?? {})) {
+      if (v == null && before.photos?.[k] == null) continue
+      // a photo never changes in place (a new one gets a new id): queue it whole, or its delete
+      const id = `photos~${k}`
+      const o: OutRow = (await this.db.outbox.get(id)) ?? { k: id, f: {}, v: 0, grp }
+      if (v == null) { o.del = true; o.f = {} } else { delete o.del; o.f = { data: time } }
+      o.v++; o.grp = grp; delete o.aside
+      await this.db.outbox.put(o)
     }
     for (const [t, rows] of Object.entries(p) as [string, Record<string, unknown>][]) {
       if (!isSyncTable(t) || !rows) continue
@@ -176,7 +192,7 @@ export class Engine {
     else if (t !== 'settings') await tab.delete(k)
   }
   private tx<T>(fn: () => Promise<T>) {
-    return this.db.transaction('rw', [...Object.keys(SYNC_TABLES), ...META_TABLES].map((n) => this.db.table(n)), fn)
+    return this.db.transaction('rw', [...Object.keys(SYNC_TABLES), 'photos', ...META_TABLES].map((n) => this.db.table(n)), fn)
   }
 
   // ---------- fetching and merging ----------
@@ -351,7 +367,7 @@ export class Engine {
 
   /** Upload everything queued, in groups; returns how many rows were sent. */
   async push() {
-    const queue = (await this.db.outbox.toArray()).filter((o) => !o.aside).sort((a, b) => a.grp - b.grp)
+    const queue = (await this.db.outbox.toArray()).filter((o) => !o.aside && !isPhoto(o.k)).sort((a, b) => a.grp - b.grp)
     const groups: { w: Write; sent: Sent }[][] = []
     let cur: { w: Write; sent: Sent }[] = []
     let grp: number | undefined
@@ -390,7 +406,7 @@ export class Engine {
         const half = Math.ceil(groups.length / 2)
         return (await this.send(groups.slice(0, half))) + (await this.send(groups.slice(half)))
       }
-      if (!retried) {
+      if (!retried && all.every((x) => x.w.col === 'rows')) {
         // maybe it changed in the cloud since the fetch (deleted, say): merge what is there now, then try once more
         // (fetched first: a database step can't wait on the network)
         const now = await Promise.all(all.map((x) => this.remote.get('rows', x.w.id)))
@@ -400,9 +416,9 @@ export class Engine {
       }
       await this.tx(async () => {
         for (const x of all) {
-          const o = await this.db.outbox.get(x.w.id)
-          const [t, k] = split(x.w.id)
-          if (o) await this.db.outbox.put({ ...o, aside: refusal(t, await this.local(t, k)) })
+          const o = await this.db.outbox.get(x.sent.o.k)
+          const [t, k] = split(x.sent.o.k)
+          if (o) await this.db.outbox.put({ ...o, aside: x.w.col === 'photos' ? 'the cloud refused it' : refusal(t, await this.local(t, k)) })
         }
       })
       return 0
@@ -448,6 +464,8 @@ export class Engine {
       if (!this.measured) await this.ping(meta)
       await this.pull()
       if (await this.push()) await this.pull()
+      await this.pullPhotos()
+      await this.pushPhotos()
       return this.report('idle')
     } catch (e) {
       const code = (e as RemoteError).code
@@ -456,6 +474,57 @@ export class Engine {
       if (code === 'resource-exhausted') return this.report('error', "Today's free cloud allowance is used up. Your changes are safe on this device and will upload tomorrow.")
       console.error(e)
       return this.report('error', "Couldn't reach your cloud copy. Your changes are safe on this device and will upload later.")
+    }
+  }
+
+  // ---------- photos: the smaller copy goes up once; a device keeps its own full-size photo ----------
+
+  ppos: number | null = null
+  async pullPhotos() {
+    const docs = await this.remote.fetch('photos', this.ppos == null ? null : this.ppos - this.overlap)
+    let pos = this.ppos
+    const changed: string[] = []
+    for (const d of docs) {
+      pos = Math.max(pos ?? 0, d.at)
+      if (d.e !== this.epoch) continue
+      await this.tx(async () => {
+        const id = `photos~${d.k}`
+        const m = await this.db.syncmeta.get(id)
+        if (m && d.g < m.g) return
+        const o = await this.db.outbox.get(id)
+        if (d.x) {
+          // deleted elsewhere: that wins, unless this device already knew of the delete and undid it since
+          if (m?.x && m.g >= d.g && o && !o.del) return
+          if (o && !o.del) { await this.db.outbox.delete(id); this.dropped++ }
+          if (await this.db.photos.get(d.k)) { await this.db.photos.delete(d.k); changed.push(d.k) }
+        } else if (!(await this.db.photos.get(d.k)) && !o?.del) {
+          const type = String(d.d.type)
+          await this.db.photos.put({ id: d.k, blob: new Blob([d.data as Uint8Array<ArrayBuffer>], { type }), w: Number(d.d.w), h: Number(d.d.h) })
+          changed.push(d.k)
+        }
+        await this.db.syncmeta.put({ k: id, g: d.g, x: d.x, c: true, u: {} })
+      })
+    }
+    this.ppos = pos
+    await this.save('ppos', pos)
+    if (changed.length) await this.opts.onChange?.({ photos: changed }, false)
+  }
+  async pushPhotos() {
+    const queue = (await this.db.outbox.toArray()).filter((o) => !o.aside && isPhoto(o.k))
+    for (const o of queue) {
+      const k = o.k.slice('photos~'.length)
+      const m = await this.db.syncmeta.get(o.k)
+      const local = await this.db.photos.get(k)
+      let w: Write | null = null, g = m?.g ?? 0, x = false
+      if (o.del || !local) {
+        if (m?.c && !m.x) { g = m.g + 1; x = true; w = { col: 'photos', id: k, merge: false, data: { k, e: this.epoch, g, x: true, at: SERVER_TIME, d: {} } } }
+      } else {
+        if (m?.x) g = m.g + 1 // an undo brings it back above the delete
+        const small = await (this.opts.shrink ?? shrinkPhoto)(local.blob, local.w, local.h)
+        w = { col: 'photos', id: k, merge: false, data: { k, e: this.epoch, g, x: false, at: SERVER_TIME, d: { w: small.w, h: small.h, type: small.type }, data: small.data } }
+      }
+      if (!w) { await this.tx(async () => { const c = await this.db.outbox.get(o.k); if (c?.v === o.v) await this.db.outbox.delete(o.k) }); continue }
+      await this.send([[{ w, sent: { o, g, x, u: {} } }]])
     }
   }
 

@@ -62,7 +62,14 @@ async function run(seed: number) {
       const kinds = undoable.get(d)!
       const op = r()
       const day = pick(DAYS)
-      if (op < 0.12) {
+      if (op < 0.05) {
+        const id = pick(['p1', 'p2'])
+        const v = await d.db.vision.get(`v-${id}`)
+        const p: Patch = v
+          ? { vision: { [`v-${id}`]: null }, photos: { [id]: null } }
+          : { vision: { [`v-${id}`]: { id: `v-${id}`, title: id, step: '', progress: 0, art: 'sea', photoId: id, order: 0, tilt: 0 } }, photos: { [id]: { id, blob: new Blob([new Uint8Array(64).fill(step)], { type: 'image/jpeg' }), w: 4, h: 3 } } }
+        await d.edit(p); kinds.push('other'); log.push(`${d.name} photo ${v ? 'remove' : 'add'} ${id}`)
+      } else if (op < 0.12) {
         const id = pick(['n1', 'n2', 'n3'])
         const cur = await d.db.notes.get(id)
         const x = r()

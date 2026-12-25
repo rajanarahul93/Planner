@@ -9,8 +9,9 @@ import { SHARED_SETTINGS, SYNC_TABLES } from './model'
 import type { Remote } from './remote'
 
 type Rows = Record<string, Record<string, unknown>>
-const DATA = (Object.keys(SYNC_TABLES) as (keyof typeof SYNC_TABLES)[]).filter((t) => t !== 'settings')
-const keyOf = (t: string) => SYNC_TABLES[t as keyof typeof SYNC_TABLES]
+// photos too: they upload as their smaller copy
+const DATA = [...(Object.keys(SYNC_TABLES) as string[]).filter((t) => t !== 'settings'), 'photos']
+const keyOf = (t: string) => (t === 'photos' ? 'id' : SYNC_TABLES[t as keyof typeof SYNC_TABLES])
 
 /** Every synced row of a database, by table and key (timers as their start time, as the app keeps them). */
 export async function rowsOf(db: HearthDB): Promise<Rows> {
@@ -74,10 +75,11 @@ async function forget(engine: Engine, rows: boolean) {
   const db = engine.db
   await db.transaction('rw', db.tables, async () => {
     await Promise.all([db.outbox.clear(), db.syncmeta.clear()])
-    if (rows) await Promise.all([...DATA, 'photos'].map((t) => db.table(t).clear())) // settings stay: the cloud's name and time arrive over them
-    await db.syncstate.bulkPut([{ key: 'pos', value: null }, { key: 'dropped', value: 0 }])
+    if (rows) await Promise.all(DATA.map((t) => db.table(t).clear())) // settings stay: the cloud's name and time arrive over them
+    await db.syncstate.bulkPut([{ key: 'pos', value: null }, { key: 'ppos', value: null }, { key: 'dropped', value: 0 }])
   })
   engine.pos = null
+  engine.ppos = null
   engine.dropped = 0
 }
 

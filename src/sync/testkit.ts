@@ -23,7 +23,7 @@ export class Device {
   async open(epoch = 1) { await this.engine.open(); await this.engine.setEpoch(epoch); return this }
   set offline(v: boolean) { this.remote.offline = v }
 
-  private tables() { return [...Object.keys(SYNC_TABLES), 'outbox', 'syncmeta', 'syncstate'].map((t) => this.db.table(t)) }
+  private tables() { return [...Object.keys(SYNC_TABLES), 'photos', 'outbox', 'syncmeta', 'syncstate'].map((t) => this.db.table(t)) }
 
   /** Save a patch as the store does, returning what it replaced. */
   async edit(p: Patch) {
@@ -80,6 +80,8 @@ export class Device {
         ? rows.filter((r) => r.key === 'settings').map((r) => ({ name: r.value?.name, time: r.value?.time }))
         : rows.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
     }
+    // photos: the same ones everywhere (each device may hold its own size of one)
+    out.photos = (await this.db.photos.toCollection().primaryKeys()).sort()
     return out
   }
   async waiting() { return (await this.db.outbox.toArray()).filter((o) => !o.aside).length }

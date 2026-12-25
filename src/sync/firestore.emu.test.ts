@@ -37,10 +37,14 @@ describe('the Firestore remote', () => {
       journal: { '2026-12-25': { day: '2026-12-25', text: 'Snow.', good: ['tea', '', ''], updated: 1 } },
       goals: { g1: { id: 'g1', title: 'Run', steps: [{ id: 's1', text: 'Shoes', done: false }, { id: 's2', text: 'Run 1k', done: false }], at: 1, order: 0 } },
       timers: { m: 1766660000000 },
+      vision: { v1: { id: 'v1', title: 'Sea', step: '', progress: 0, art: 'sea', photoId: 'p1', order: 0, tilt: 0 } },
+      photos: { p1: { id: 'p1', blob: new Blob([new Uint8Array(900_000).fill(9)], { type: 'image/jpeg' }), w: 1280, h: 853 } },
     })
     expect((await a.sync()).state).toBe('idle')
     expect((await b.sync()).state).toBe('idle')
     expect(await b.snapshot()).toEqual(await a.snapshot())
+    const p = await b.db.photos.get('p1')
+    expect([p?.w, p?.blob.size, p?.blob.type]).toEqual([1280, 900_000, 'image/jpeg'])
     // edits and deletes travel too
     await b.edit({ notes: { n1: null } })
     await b.edit({ entries: { 'w|2026-12-25': { id: 'w|2026-12-25', habitId: 'w', day: '2026-12-25', value: 5 } } })

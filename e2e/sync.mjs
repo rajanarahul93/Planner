@@ -82,8 +82,14 @@ async function tab(target) {
   const type = async (sel, text) => { await js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.focus(); el.setSelectionRange(el.value.length, el.value.length); return 1 })()`); await send('Input.insertText', { text }); await js(`document.querySelector(${JSON.stringify(sel)}).blur(), 1`) }
   const loaded = () => js(`performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\\/assets\\/cloud-/.test(n)).length`)
   const status = () => js(`document.querySelector('[data-testid="sync-status"]')?.textContent ?? ''`)
+  const fill = (sel, v) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event('input', { bubbles: true })); return 1 })()`)
+  const upload = async (sel, file) => {
+    const { root } = (await send('DOM.getDocument')).result
+    const { nodeId } = (await send('DOM.querySelector', { nodeId: root.nodeId, selector: sel })).result
+    await send('DOM.setFileInputFiles', { nodeId, files: [file] })
+  }
   const offline = (on) => send('Network.enable').then(() => send('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }))
-  return { errors, js, until, click, size, shot, go, nav, type, loaded, status, offline, send, close: () => ws.close() }
+  return { errors, fill, upload, js, until, click, size, shot, go, nav, type, loaded, status, offline, send, close: () => ws.close() }
 }
 
 let failed = false
@@ -197,6 +203,40 @@ try {
     await b.nav('Today')
     await b.until(`document.querySelector('[aria-label^="A glass, 4 "]') !== null`, 'water 4 on B')
     tabs.push(['A2', a2])
+  })
+
+  await check('a photo added on A reaches B as a copy of at most 1280px; A keeps its own 1600px photo', async () => {
+    const b64 = await a.js(`(async () => {
+      const c = new OffscreenCanvas(3000, 2000); const g = c.getContext('2d')
+      for (let i = 0; i < 400; i++) { g.fillStyle = 'hsl(' + (i * 37 % 360) + ' 70% 55%)'; g.fillRect((i * 97) % 3000, (i * 53) % 2000, 180, 120) }
+      const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer())
+      let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s)
+    })()`)
+    const file = join(dir, 'sea.jpg')
+    writeFileSync(file, Buffer.from(b64, 'base64'))
+    // in-app navigation (a reload would hand uploading to the other tab)
+    await a.js(`history.pushState(null, '', '/app/vision?add=1'), dispatchEvent(new PopStateEvent('popstate')), 1`)
+    await a.until(`!!document.querySelector('dialog input[type=file]')`, 'the add dialog')
+    await a.upload('dialog input[type=file]', file)
+    await a.until(`!!document.querySelector('dialog img[alt="Chosen photo"]')`, 'photo preview')
+    await a.fill('dialog input[maxlength="50"]', 'See the sea')
+    await a.js(`document.querySelector('dialog form > button').click(), 1`)
+    await a.until(`!document.querySelector('dialog[open]')`, 'dialog to close')
+    await a.nav('Settings')
+    await a.until(`indexedDB.databases().then((d) => new Promise((res) => { const q = indexedDB.open(d.find((x) => x.name.startsWith('hearthbloom-u-')).name); q.onsuccess = () => { q.result.transaction('photos').objectStore('photos').count().onsuccess = (e) => res(e.target.result === 1) } }))`, 'the photo saved on A')
+    await a.click('Sync now')
+    await a.until(`/Up to date/.test(document.querySelector('[data-testid="sync-status"]')?.textContent ?? '') && !/waiting/.test(document.querySelector('[data-testid="sync-status"]')?.textContent)`, 'the photo uploaded')
+    await b.nav('Settings'); await b.click('Sync now')
+    await b.until(`/Up to date/.test(document.querySelector('[data-testid="sync-status"]')?.textContent ?? '')`, 'B synced')
+    const size = (t) => t.js(`indexedDB.databases().then((d) => new Promise((res) => { const q = indexedDB.open(d.find((x) => x.name.startsWith('hearthbloom-u-')).name); q.onsuccess = () => {
+      q.result.transaction('photos').objectStore('photos').getAll().onsuccess = async (e) => { const p = e.target.result[0]; if (!p) return res(null); const bmp = await createImageBitmap(p.blob); res({ w: bmp.width, h: bmp.height, kb: Math.round(p.blob.size / 1000) }) } } }))`)
+    const mine = await size(a), theirs = await size(b)
+    console.log(`    photo on A: ${JSON.stringify(mine)}, on B: ${JSON.stringify(theirs)}`)
+    assert.deepEqual([mine.w, mine.h], [1600, 1067])
+    assert.deepEqual([theirs.w, theirs.h], [1280, 854])
+    assert.ok(theirs.kb < 900, 'under 900 KB')
+    await b.nav('Vision')
+    await b.until(`[...document.querySelectorAll('img')].some((i) => i.complete && i.naturalWidth === 1280)`, 'the photo showing on B')
   })
 
   await check('"Delete my cloud data" on B: B keeps its planner signed out; A stops and asks before uploading', async () => {
