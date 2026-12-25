@@ -1,14 +1,14 @@
 // Settings → Sync: sign in, the first-sign-in choice, status, sign out, delete cloud data. Sync builds only;
 // the cloud code loads when the sign-in window opens.
 import { useEffect, useState, type ReactNode } from 'react'
-import { CheckCircle2, CloudOff, Download } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CloudOff, Download, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { Modal } from '../cards/HabitDialog'
-import { AccountDB, accountDbName, db, saveAccount, type Account } from '../db'
+import { AccountDB, accountDbName, db, HearthDB, saveAccount, type Account } from '../db'
 import { useStore } from '../store'
 import { useNow } from '../lib/hooks'
-import { choose, firstLook, type FirstChoice } from '../sync/account'
+import { choose, copyToDevice, deleteCloud, firstLook, useCloud, type FirstChoice } from '../sync/account'
 import { Engine } from '../sync/engine'
-import { start, useSync } from '../sync/runner'
+import { clearDropped, currentEngine, replaceSoon, resume, retry, start, stopSync, syncNow, useSync } from '../sync/runner'
 
 type Cloud = typeof import('../sync/cloud')
 let cloudLoad: Promise<Cloud> | undefined
@@ -150,11 +150,106 @@ function SignIn({ onClose, exportAll, backedUp }: { onClose: () => void; exportA
   )
 }
 
+function SignOut({ onClose, waiting, kept, exportAll }: { onClose: () => void; waiting: number; kept: boolean; exportAll: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const go = async (keep: boolean) => {
+    setBusy(true)
+    const acc = db as AccountDB
+    await stopSync()
+    const device = new HearthDB()
+    if (keep) await copyToDevice(acc, device)
+    saveAccount(null)
+    await useStore.getState().switchDb(device)
+    await acc.delete()
+    await (await loadCloud()).signOut().catch(console.error)
+    onClose()
+  }
+  return (
+    <Modal title="Sign out of sync?" onClose={onClose}>
+      {waiting > 0 && <p className="mb-3 rounded-2xl bg-[#fdf0da] p-3 text-sm">{waiting === 1 ? '1 change hasn’t' : `${waiting} changes haven’t`} reached your account yet. Sync first, or {waiting === 1 ? 'it' : 'they'} will only be in the copy on this device.</p>}
+      <div className="space-y-2">
+        <button disabled={busy} onClick={() => go(true)} className="block w-full rounded-2xl border border-line p-3 text-left hover:bg-paper-2 disabled:opacity-50">
+          <span className="font-semibold">Keep a copy here</span>
+          <span className="block text-sm text-ink-soft">Your planner stays on this device as it is now, and stops syncing.{kept && " It takes the place of what this device had before you signed in."}</span>
+        </button>
+        <button disabled={busy} onClick={() => (waiting > 0 && !sure ? setSure(true) : go(false))} className="block w-full rounded-2xl border border-line p-3 text-left hover:bg-paper-2 disabled:opacity-50">
+          <span className="font-semibold">{sure ? 'Remove anyway' : 'Remove it from this device'}</span>
+          <span className="block text-sm text-ink-soft">{sure ? 'The changes that haven’t uploaded will be lost.' : 'This device goes back to what it had before you signed in. Your planner stays in your account.'}</span>
+        </button>
+      </div>
+      {kept && <button onClick={exportAll} className={`${quiet} mt-3`}><Download size={18} aria-hidden /> Export my data first</button>}
+      <div className="mt-4 flex justify-end"><button onClick={onClose} className={`${btn} text-ink-soft hover:bg-paper-2`}>Cancel</button></div>
+    </Modal>
+  )
+}
+
+function DeleteCloud({ onClose, exportAll, backedUp }: { onClose: () => void; exportAll: () => Promise<void>; backedUp: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const go = async () => {
+    const e = currentEngine()
+    if (!e) return
+    setBusy(true); setProblem('')
+    try { await deleteCloud(e) } catch { setBusy(false); return setProblem("Couldn't reach your account, so nothing was deleted. Check your connection and try again.") }
+    const acc = db as AccountDB
+    await stopSync()
+    const device = new HearthDB()
+    await copyToDevice(acc, device)
+    saveAccount(null)
+    await useStore.getState().switchDb(device)
+    await acc.delete()
+    await (await loadCloud()).signOut().catch(console.error)
+    onClose()
+  }
+  return (
+    <Modal title="Delete your cloud data?" onClose={onClose}>
+      <p>Everything in your account is deleted from the cloud, and this device signs out. Your planner stays on this device. Your other devices will stop syncing and ask what to do.</p>
+      <button onClick={exportAll} className={`${quiet} mt-3`}>{backedUp ? <CheckCircle2 size={18} aria-hidden className="text-[#4f8a43]" /> : <Download size={18} aria-hidden />} {backedUp ? 'Saved' : 'Export my data first'}</button>
+      {problem && <div className="mt-3"><Alert>{problem}</Alert></div>}
+      <div className="mt-4 flex justify-end gap-2">
+        <button onClick={onClose} className={`${btn} text-ink-soft hover:bg-paper-2`}>Cancel</button>
+        <button onClick={go} disabled={busy} className={`${btn} bg-[#b4442a] text-white`}>{busy ? 'Deleting…' : 'Delete my cloud data'}</button>
+      </div>
+    </Modal>
+  )
+}
+
+/** What to do after another device replaced (or deleted) the account's data. Nothing is uploaded until you choose. */
+function Replaced({ exportAll }: { exportAll: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [sure, setSure] = useState(false)
+  const useTheirs = async () => {
+    const e = currentEngine(); if (!e) return
+    setBusy(true)
+    const a = useSync.peek().account
+    try { await useCloud(e); if (a) await useAccount(a) } finally { setBusy(false) }
+  }
+  return (
+    <div className="space-y-3 rounded-2xl bg-[#fdf0da] p-4">
+      <p className="font-semibold">Your account was replaced from another device</p>
+      <p className="text-sm">Its data was replaced or deleted somewhere else. Nothing from this device has been uploaded since. Choose what to keep:</p>
+      <div className="flex flex-wrap gap-2">
+        <button onClick={exportAll} className={quiet}><Download size={18} aria-hidden /> Export my data</button>
+        <button onClick={useTheirs} disabled={busy} className={primary}>Use my account's data</button>
+        <button onClick={() => (sure ? replaceSoon() : setSure(true))} disabled={busy} className={quiet}>{sure ? "Yes, replace my account's data" : "Upload this device's data instead"}</button>
+      </div>
+      {sure && <p className="text-sm">This replaces what is in your account with what is on this device.</p>}
+    </div>
+  )
+}
+
 export default function AccountSection({ exportAll, backedUp }: { exportAll: () => Promise<void>; backedUp: boolean }) {
   const s = useSync()
   const now = useNow(30_000)
-  const [open, setOpen] = useState<'signin' | null>(null)
+  const [open, setOpen] = useState<'signin' | 'signout' | 'delete' | null>(null)
   const signedIn = !!s.account
+  const { cloud } = useCloudCode(s.state === 'signin')
+  const again = async () => {
+    if (!cloud || !s.account) return
+    try { const who = await cloud.signIn(); if (who.uid === s.account.uid) resume() } catch (e) { console.error(e) }
+  }
+
   const line = s.state === 'offline' ? "You're offline. Changes are kept here and upload when you're back."
     : s.state === 'error' ? s.error
     : s.running ? 'Syncing…'
@@ -171,14 +266,46 @@ export default function AccountSection({ exportAll, backedUp }: { exportAll: () 
         ) : (
           <>
             <p>Signed in as <b>{s.account!.email}</b></p>
-            <p role="status" className="flex items-center gap-2 text-sm text-ink-soft" data-testid="sync-status">
-              {s.state === 'offline' || s.state === 'error' ? <CloudOff size={18} aria-hidden className="shrink-0" /> : <CheckCircle2 size={18} aria-hidden className="shrink-0 text-[#4f8a43]" />}
-              <span>{line}{s.elsewhere && ' (in another tab)'}</span>
-            </p>
+            {s.state === 'replaced' || s.state === 'nocloud' ? <Replaced exportAll={exportAll} />
+              : s.state === 'update' ? <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#fdf0da] p-4"><p className="flex-1 text-sm">Another device uses a newer version of Hearthbloom with this account. Reload to update; nothing uploads until then.</p><button onClick={() => location.reload()} className={primary}>Reload</button></div>
+              : s.state === 'signin' ? <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#fdf0da] p-4"><p className="flex-1 text-sm">Sign in again to carry on syncing. Your changes are kept here meanwhile.</p><button onClick={again} disabled={!cloud} className={primary}>Sign in with Google</button></div>
+              : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p role="status" className="flex flex-1 items-center gap-2 text-sm text-ink-soft" data-testid="sync-status">
+                    {s.state === 'offline' || s.state === 'error' ? <CloudOff size={18} aria-hidden className="shrink-0" /> : <CheckCircle2 size={18} aria-hidden className="shrink-0 text-[#4f8a43]" />}
+                    <span>{line}{s.elsewhere && ' (in another tab)'}{!!s.waiting && !s.running && ` · ${s.waiting === 1 ? '1 change' : `${s.waiting} changes`} waiting`}</span>
+                  </p>
+                  <button onClick={syncNow} disabled={s.running || s.elsewhere} className={quiet}><RefreshCw size={18} aria-hidden className={s.running ? 'animate-spin' : ''} /> Sync now</button>
+                </div>
+              )}
+            {!!s.aside?.length && (
+              <div className="space-y-2">
+                <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={18} aria-hidden className="text-[#b4442a]" /> {s.aside.length === 1 ? "1 thing couldn't upload" : `${s.aside.length} things couldn't upload`}</p>
+                <p className="text-sm text-ink-soft">They're kept on this device. Everything else carries on syncing.</p>
+                <ul className="space-y-1.5">{s.aside.map((a) => (
+                  <li key={a.k} className="flex flex-wrap items-center gap-2 rounded-2xl bg-paper-2/60 p-3 text-sm">
+                    <span className="min-w-0 flex-1"><b>{a.what[0].toUpperCase() + a.what.slice(1)}</b>: {a.reason}.</span>
+                    <button onClick={() => retry(a.k)} className="h-9 rounded-full border border-line px-3 font-semibold hover:bg-paper-2">Try again</button>
+                  </li>
+                ))}</ul>
+              </div>
+            )}
+            {!!s.dropped && (
+              <p className="flex flex-wrap items-center gap-2 rounded-2xl bg-paper-2/60 p-3 text-sm">
+                <span className="flex-1">{s.dropped === 1 ? '1 edit was' : `${s.dropped} edits were`} not kept: {s.dropped === 1 ? 'it was' : 'they were'} made on something deleted on another device.</span>
+                <button onClick={clearDropped} className="h-9 rounded-full border border-line px-3 font-semibold hover:bg-paper-2">OK</button>
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+              <button onClick={() => setOpen('signout')} className={quiet}><LogOut size={18} aria-hidden /> Sign out</button>
+              <button onClick={() => setOpen('delete')} className={`${btn} text-[#b4442a] hover:bg-paper-2`}><Trash2 size={18} aria-hidden /> Delete my cloud data</button>
+            </div>
           </>
         )}
       </div>
       {open === 'signin' && <SignIn onClose={() => setOpen(null)} exportAll={exportAll} backedUp={backedUp} />}
+      {open === 'signout' && <SignOut onClose={() => setOpen(null)} waiting={s.waiting ?? 0} kept={!!s.account?.kept} exportAll={exportAll} />}
+      {open === 'delete' && <DeleteCloud onClose={() => setOpen(null)} exportAll={exportAll} backedUp={backedUp} />}
     </section>
   )
 }

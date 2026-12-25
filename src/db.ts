@@ -107,7 +107,7 @@ export const accountDbName = (uid: string) => `hearthbloom-u-${uid}`
 
 /** The account signed in on this device (sync builds only), read before anything loads. */
 export interface Account { uid: string; email: string; name?: string; /** chose "keep the account's": this device's own data stayed apart */ kept?: boolean }
-const ACCOUNT = 'hearthbloom-account'
+export const ACCOUNT = 'hearthbloom-account'
 export const savedAccount = (): Account | null => {
   if (!import.meta.env.VITE_SYNC) return null
   try { return JSON.parse(localStorage.getItem(ACCOUNT) ?? 'null') } catch { return null }

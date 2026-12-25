@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "e2e": "node --experimental-websocket e2e/sleep-drag.mjs && node --experimental-websocket e2e/phase3.mjs && node --experimental-websocket e2e/phase4.mjs && node --experimental-websocket e2e/phase5.mjs && node --experimental-websocket e2e/phase6.mjs && node --experimental-websocket e2e/updates.mjs",
+    "e2e": "node --experimental-websocket e2e/sleep-drag.mjs && node --experimental-websocket e2e/phase3.mjs && node --experimental-websocket e2e/phase4.mjs && node --experimental-websocket e2e/phase5.mjs && node --experimental-websocket e2e/phase6.mjs && node --experimental-websocket e2e/updates.mjs && node --experimental-websocket e2e/sync.mjs",
     "test:rules": "JAVA_HOME=\"${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}\" firebase emulators:exec --only firestore --project demo-hearthbloom \"vitest run emu --no-file-parallelism\""
   },
   "dependencies": {

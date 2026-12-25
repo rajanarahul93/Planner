@@ -8,6 +8,7 @@ import { Face } from '../cards/DayCards'
 
 const MOOD_COLOR = Object.fromEntries(MOODS.map((m) => [m.mood, m.color])) as Record<number, string>
 import { useStore } from '../store'
+import { JOURNAL_TYPED, JOURNAL_WARN } from '../sync/limits'
 
 const LINE = 32 // px between ruled lines; the text sits on them
 const draftKey = (day: DayKey) => `hb:journal-draft:${day}`
@@ -104,9 +105,14 @@ function Page({ day }: { day: DayKey }) {
       </header>
       <label htmlFor="entry" className="sr-only">Journal entry for {longDay(day)}</label>
       <textarea ref={area} id="entry" value={draft.text} onChange={(e) => change({ ...draft, text: e.target.value })} onBlur={save}
-        maxLength={20000} placeholder="How was the day? Write anything."
+        maxLength={Math.max(JOURNAL_TYPED, draft.text.length)} placeholder="How was the day? Write anything." aria-describedby={draft.text.length >= JOURNAL_WARN ? 'entry-long' : undefined}
         className="lined block min-h-[352px] w-full resize-none bg-transparent px-6 pl-14 text-[17px] focus:outline-none md:px-10 md:pl-20"
         style={{ lineHeight: `${LINE}px`, paddingTop: LINE / 2, paddingBottom: LINE / 2 }} />
+      {draft.text.length >= JOURNAL_WARN && (
+        <p id="entry-long" role="status" className="mx-6 mb-3 rounded-2xl bg-[#fdf0da] p-3 text-sm md:mx-10">
+          This page is getting long: {draft.text.length.toLocaleString('en')} of {JOURNAL_TYPED.toLocaleString('en')} characters. A page stops there; a note can hold the rest.
+        </p>
+      )}
       <fieldset className="border-t border-dashed border-[#d9c7a8] px-6 pt-4 pb-6 pl-14 md:px-10 md:pl-20">
         <legend className="sr-only">Three good things</legend>
         <p aria-hidden className="mb-2 font-serif text-xl">Three good things</p>
