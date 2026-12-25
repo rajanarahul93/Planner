@@ -33,7 +33,7 @@ function Scene({ shown, time, year }: { shown: number; time: TimeOfDay; year: nu
   const blossoms = buds.filter((b) => b.kind === 'blossom').length
   const [bx, by] = BODY[time]
   const label = n === 0 ? `A bare sapling: no days shown up in ${year} yet.`
-    : `Your tree for ${year}: ${shown} ${shown === 1 ? 'day' : 'days'} shown up, ${buds.length - blossoms} leaves${blossoms ? ` and ${blossoms} blossoms` : ''}.`
+    : `Your tree for ${year}: ${shown} ${shown === 1 ? 'day' : 'days'} shown up, ${buds.length - blossoms} ${buds.length - blossoms === 1 ? 'leaf' : 'leaves'}${blossoms ? ` and ${blossoms} blossoms` : ''}.`
   return (
     <div ref={root} role="img" aria-label={label} data-paused={!active}
       className="relative isolate h-[380px] overflow-clip rounded-[28px] shadow-lift md:h-[540px]"
