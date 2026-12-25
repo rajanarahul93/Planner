@@ -45,6 +45,7 @@ button { cursor: pointer; }
 
 /* ---------- Idle loops (transform / opacity only) ---------- */
 @keyframes drift { from { transform: translateX(-30vw); } to { transform: translateX(130vw); } }
+@keyframes sway-soft { 0%, 100% { transform: rotate(-0.9deg); } 50% { transform: rotate(0.9deg); } }
 @keyframes sway { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg); } }
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(3px) rotate(1.5deg); } }

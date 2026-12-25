@@ -168,6 +168,22 @@ try {
     await a.js(`[...document.querySelectorAll('section[aria-labelledby="reset-h"] button')].find((x) => /Back/.test(x.textContent)).click(), 1`)
     await a.until(`document.getElementById('well')?.value === 'Walked most mornings.'`, 'the answer kept')
   })
+
+  await check('year view: arrow keys move between days and the detail follows; Up keeps the date in the month before', async () => {
+    await a.go('app/year')
+    await a.until(`!!document.querySelector('[data-day][tabindex="0"]')`, 'the grid')
+    const start = await a.js(`document.querySelector('[data-day][tabindex="0"]').dataset.day`)
+    await a.js(`document.querySelector('[data-day][tabindex="0"]').focus(), 1`)
+    await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 })
+    await a.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 })
+    await a.until(`document.activeElement.dataset.day < ${JSON.stringify(start)}`, 'focus moved back a day')
+    await a.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 })
+    await a.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 })
+    const [y, m, d] = start.split('-').map(Number)
+    const want = new Date(y, m - 1, d - 1); want.setDate(1); want.setMonth(want.getMonth() - 1)
+    await a.until(`document.activeElement.dataset.day.slice(0, 7) === ${JSON.stringify(`${want.getFullYear()}-${String(want.getMonth() + 1).padStart(2, '0')}`)}`, 'a month up')
+    await a.until(`document.querySelector('[aria-live=polite] p').textContent.includes(new Date(...document.activeElement.dataset.day.split('-').map((x, i) => i === 1 ? x - 1 : +x)).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }))`, 'detail shows the focused day')
+  })
 } finally {
   chrome.kill()
   await server.close()

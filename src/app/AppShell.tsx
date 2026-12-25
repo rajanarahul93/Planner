@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
-import { CalendarDays, Ellipsis, Flag, NotebookPen, StickyNote, Sunrise, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Ellipsis, Flag, NotebookPen, StickyNote, Sunrise, TreeDeciduous, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
 import { useStore } from '../store'
 import { Logo } from '../ui/Logo'
 import { Toast } from '../ui/Toast'
@@ -15,6 +15,7 @@ const JournalPage = lazy(() => import('../journal/JournalPage'))
 const GoalsPage = lazy(() => import('../goals/GoalsPage'))
 const NotesPage = lazy(() => import('../notes/NotesPage'))
 const ResetPage = lazy(() => import('../reset/ResetPage'))
+const YearPage = lazy(() => import('../year/YearPage'))
 
 // Every page that exists, in rail order. `tab` ranks the first four for the phone tab bar; the rest go under More.
 const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
@@ -26,6 +27,7 @@ const NAV: { to: string; label: string; icon: LucideIcon; tab?: number }[] = [
   { to: '/app/vision', label: 'Vision', icon: Sparkles },
   { to: '/app/goals', label: 'Goals', icon: Flag },
   { to: '/app/notes', label: 'Notes', icon: StickyNote },
+  { to: '/app/year', label: 'Year', icon: TreeDeciduous },
   { to: '/app/reset', label: 'Weekly reset', icon: Sunrise },
 ]
 // Where each history entry was scrolled to, so Back and Forward return there.
@@ -157,6 +159,7 @@ export function AppShell() {
               <Route path="goals" element={<GoalsPage />} />
               <Route path="notes" element={<NotesPage />} />
               <Route path="reset" element={<ResetPage />} />
+              <Route path="year" element={<YearPage />} />
             </Routes>
           </Suspense>
         ) : <Loading />}
