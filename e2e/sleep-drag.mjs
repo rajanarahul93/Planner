@@ -67,8 +67,11 @@ try {
     await send('Emulation.setTouchEmulationEnabled', { enabled: kind === 'touch' })
     await send('Page.navigate', { url })
     await sleep(2500)
+    // a cold Vite start can take longer than the fixed wait: wait for the sleep card itself
+    for (let t = 0; t < 15000 && !(await js(`!!document.querySelector('section[aria-labelledby="sleep-h"]')`)); t += 100) await sleep(100)
     await js(`new Promise((r) => { const t0 = Date.now(); const f = () => { const x = [...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Not now'); if (x) { x.click(); r(1) } else if (Date.now() - t0 > 2500) r(0); else setTimeout(f, 50) }; f() })`) // the first-visit name prompt
     await js(`document.querySelector('[aria-label="Open Sleep"]')?.click(), 1`) // phones fold the card until tapped
+    for (let t = 0; t < 5000 && !(await js(`!!${slider}`)); t += 100) await sleep(100)
     await sleep(300)
     await js(`${slider}.scrollIntoView({ block: 'center' }), 1`)
     await sleep(300)

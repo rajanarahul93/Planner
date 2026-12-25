@@ -109,6 +109,7 @@ try {
     const b = await tab(t)
     await b.go('app/library')
     await a.go('app/library?add=1')
+    await a.until(`!!document.querySelector('dialog[open] input[maxlength="80"]')`, 'the add-book dialog')
     await a.fill('dialog input[maxlength="80"]', 'Two Tab Tales')
     await a.fill('dialog input[type=number]', '120')
     await a.js(`document.querySelector('dialog form > button').click(), 1`)
