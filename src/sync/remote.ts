@@ -23,7 +23,7 @@ export interface Doc {
   data?: Uint8Array
 }
 export interface Write { col: Col; id: string; data: Record<string, unknown> | null; merge: boolean }
-export interface CloudMeta { epoch: number; v: number }
+export interface CloudMeta { epoch: number; v: number; /** server time of its last write, ms */ at?: number }
 
 export interface Remote {
   meta(): Promise<CloudMeta | null>
@@ -52,8 +52,10 @@ type Store = { meta: CloudMeta | null; rows: Map<string, Doc>; photos: Map<strin
 export class FakeCloud {
   private accounts = new Map<string, Store>()
   private clock = 1_000_000
+  /** `time`: the real time the server keeps (tests move it); without one, a counter */
+  constructor(private time?: () => number) {}
   /** the server's time; strictly increasing per commit */
-  now() { return (this.clock += 1 + Math.floor(Math.random() * 3)) }
+  now() { return (this.clock = Math.max(this.clock + 1, this.time?.() ?? 0)) }
   store(uid: string): Store {
     let s = this.accounts.get(uid)
     if (!s) this.accounts.set(uid, (s = { meta: null, rows: new Map(), photos: new Map() }))
@@ -105,7 +107,7 @@ export class FakeRemote implements Remote {
   async setMeta(m: CloudMeta) {
     const s = this.s()
     if (s.meta && (m.epoch < s.meta.epoch || m.v < s.meta.v)) throw new RemoteError('permission-denied')
-    s.meta = { ...m }
+    s.meta = { epoch: m.epoch, v: m.v, at: this.cloud.now() }
     this.writes++
   }
   async commit(ws: Write[]) {

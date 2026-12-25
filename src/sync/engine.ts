@@ -62,6 +62,10 @@ export class Engine {
   offset = 0
   dropped = 0
   private grp = 0
+  /** measured this device's clock against the server's in this session */
+  private measured = false
+  /** this device has never measured its clock: edits so far are on its own clock */
+  private never = true
   private sent: { ids: Set<string>; mid: number } | null = null
   private now: () => number
   private overlap: number
@@ -79,6 +83,7 @@ export class Engine {
     this.epoch = (st.epoch as number) ?? 0
     this.pos = (st.pos as number | null) ?? null
     this.offset = (st.offset as number) ?? 0
+    this.never = st.offset == null
     this.dropped = (st.dropped as number) ?? 0
     return this
   }
@@ -133,7 +138,11 @@ export class Engine {
     const m: SyncMeta = (await this.db.syncmeta.get(id)) ?? { k: id, g: 0, u: {} }
     const o: OutRow = (await this.db.outbox.get(id)) ?? { k: id, f: {}, v: 0, grp }
     if (counted || isCounted(m)) {
-      const delta = Number(after?.value ?? 0) - Number(before?.value ?? 0)
+      // the total shown is never below zero; if the shares add up to less (two devices lowered it at once),
+      // a change counts from the real total, so the next +1 shows as 1
+      const real = sum(m.n) + sum(m.s)
+      const was = Number(before?.value ?? 0)
+      const delta = Number(after?.value ?? 0) - (was === 0 && real < 0 ? real : was)
       m.n ??= {}
       m.s ??= {}
       if (session != null) { m.s[session] = (m.s[session] ?? 0) + delta; o.f[`s.${session}`] = time }
@@ -198,6 +207,29 @@ export class Engine {
     const changedKeys = Object.fromEntries(Object.entries(keys).map(([t, s]) => [t, [...s]]))
     if (Object.keys(changedKeys).length || settings) await this.opts.onChange?.(changedKeys, settings)
     return docs.length
+  }
+
+  /**
+   * Once per session: rewrite meta/state unchanged and read back the server's time of that write, so this
+   * device's edit times are on the server's clock even before it has uploaded anything (1 write, 1 read).
+   */
+  private async ping(meta: CloudMeta) {
+    const t0 = this.now()
+    await this.remote.setMeta({ epoch: meta.epoch, v: meta.v })
+    const t1 = this.now()
+    const at = (await this.remote.meta())?.at
+    if (at == null) return
+    const shift = Math.round(at - (t0 + t1) / 2 - this.offset)
+    this.offset += shift
+    this.measured = true
+    await this.tx(async () => {
+      // edits made offline before this device ever reached the cloud were timed by its own clock: move them onto the server's
+      if (this.never && shift) for (const o of await this.db.outbox.toArray()) {
+        await this.db.outbox.put({ ...o, f: Object.fromEntries(Object.entries(o.f).map(([p, t]) => [p, t + shift])) })
+      }
+      this.never = false
+      await this.save('offset', this.offset)
+    })
   }
 
   /** Our own writes come back with the server's time: that tells how far this device's clock is off. */
@@ -413,6 +445,7 @@ export class Engine {
       if (!meta) return this.report('nocloud')
       if (meta.v > FORMAT) return this.report('update')
       if (meta.epoch !== this.epoch) return this.report('replaced')
+      if (!this.measured) await this.ping(meta)
       await this.pull()
       if (await this.push()) await this.pull()
       return this.report('idle')

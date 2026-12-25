@@ -38,7 +38,7 @@ export class FirestoreRemote implements Remote {
 
   async meta(): Promise<CloudMeta | null> {
     const s = await timed(getDoc(this.metaRef()))
-    return s.exists() ? { epoch: s.get('epoch'), v: s.get('v') } : null
+    return s.exists() ? { epoch: s.get('epoch'), v: s.get('v'), at: (s.get('at', { serverTimestamps: 'estimate' }) as Timestamp | null)?.toMillis() } : null
   }
   async setMeta(m: CloudMeta) { await timed(setDoc(this.metaRef(), { epoch: m.epoch, v: m.v, at: serverTimestamp() })) }
   async commit(ws: Write[]) {
