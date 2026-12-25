@@ -2,6 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { motion } from 'motion/react'
 import { bookLook, type Book } from '../lib/library'
 import { useStore } from '../store'
+import { count } from '../lib/text'
 
 const COVER_PATTERN: Record<string, (ink: string) => string> = {
   stripes: (c) => `repeating-linear-gradient(135deg, ${c}55 0 7px, transparent 7px 19px)`,
@@ -180,8 +181,8 @@ export function GoalFrame({ year, done, goal, onClick }: { year: number; done: n
     </div>
   )
   return onClick
-    ? <button type="button" onClick={onClick} aria-label={`${year} reading goal: ${done}${goal ? ` of ${goal}` : ''} books. Change goal`} className="shrink-0 rounded-md">{body}</button>
-    : <div role="img" aria-label={`${year} reading goal: ${done}${goal ? ` of ${goal}` : ''} books`} className="shrink-0">{body}</div>
+    ? <button type="button" onClick={onClick} aria-label={`${year} reading goal: ${goal ? `${done} of ${count(goal, 'book')}` : count(done, 'book')}. Change goal`} className="shrink-0 rounded-md">{body}</button>
+    : <div role="img" aria-label={`${year} reading goal: ${goal ? `${done} of ${count(goal, 'book')}` : count(done, 'book')}`} className="shrink-0">{body}</div>
 }
 
 /** Confetti and a little star burst when a book is finished. Transform and opacity only; hidden under reduced motion. */

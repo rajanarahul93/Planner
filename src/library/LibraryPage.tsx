@@ -8,6 +8,7 @@ import { finishedIn, MAX_PAGES, STATUS_LABEL, type Book, type BookStatus } from 
 import { useStore } from '../store'
 import { LogPages, useLibrary } from './Library'
 import { Candle, Cat, Celebration, Cover, FaceOutBook, GoalFrame, Plant, ShelfBook, ShelfRow } from './Shelf'
+import { count, plural } from '../lib/text'
 
 const closeDialog = (el: Element | null) => el?.closest('dialog')?.close()
 
@@ -86,7 +87,7 @@ function Details({ book, isCurrent, onEdit }: { book: Book; isCurrent: boolean; 
         </div>
         <div>
           <div className="h-2 overflow-hidden rounded-full bg-paper-2"><div className="h-full origin-left rounded-full bg-accent transition-transform" style={{ transform: `scaleX(${book.page / book.pages})` }} /></div>
-          <p className="mt-1 text-sm text-ink-soft"><span className="num">{book.page} of {book.pages}</span> pages · <span className="num">{pct}%</span></p>
+          <p className="mt-1 text-sm text-ink-soft"><span className="num">{book.page} of {book.pages}</span> {plural(book.pages, 'page')} · <span className="num">{pct}%</span></p>
         </div>
         <div className="flex flex-wrap gap-2">
           {book.status === 'reading' && !isCurrent && <LogPages book={book} />}
@@ -129,10 +130,10 @@ function RecentReading({ books }: { books: Book[] }) {
   return (
     <section aria-labelledby="recent-h" className="rounded-[24px] bg-card p-4 shadow-soft md:p-5">
       <h2 id="recent-h" className="font-serif text-2xl">Last 14 days</h2>
-      <p className="text-sm text-ink-soft"><span className="num">{total}</span> pages read</p>
+      <p className="text-sm text-ink-soft"><span className="num">{total}</span> {plural(total, 'page')} read</p>
       <ol className="mt-3 flex h-28 items-end gap-1" aria-label="Pages read per day">
         {days.map((d, i) => (
-          <li key={d} className="flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${parseDay(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}: ${pages[i]} pages`}>
+          <li key={d} className="flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${parseDay(d).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}: ${count(pages[i], 'page')}`}>
             <span className="w-full max-w-5 rounded-t-md bg-[#c48a57]" style={{ height: `${Math.max(pages[i] ? 6 : 2, (pages[i] / max) * 100)}%`, opacity: pages[i] ? 1 : 0.35 }} />
             <span className="text-[10px] text-ink-soft" aria-hidden>{parseDay(d).toLocaleDateString(undefined, { weekday: 'narrow' })}</span>
           </li>
@@ -209,7 +210,7 @@ export default function LibraryPage() {
           </div>
           <section aria-labelledby="year-h" className="rounded-[24px] bg-card p-4 shadow-soft md:p-5">
             <h2 id="year-h" className="font-serif text-2xl">Finished in {year}</h2>
-            <p className="text-sm text-ink-soft">{goal ? `${done} of ${goal} books` : `${done} ${done === 1 ? 'book' : 'books'}`} · <button onClick={() => setGoalOpen(true)} className="min-h-11 font-semibold text-accent underline underline-offset-2">{goal ? 'Change goal' : 'Set a goal'}</button></p>
+            <p className="text-sm text-ink-soft">{goal ? `${done} of ${count(goal, 'book')}` : count(done, 'book')} · <button onClick={() => setGoalOpen(true)} className="min-h-11 font-semibold text-accent underline underline-offset-2">{goal ? 'Change goal' : 'Set a goal'}</button></p>
             {thisYear.length ? (
               <ol className="mt-2 divide-y divide-line">
                 {thisYear.map((b) => (

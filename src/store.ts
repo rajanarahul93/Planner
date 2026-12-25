@@ -9,9 +9,11 @@ import type { Capture } from './lib/capture'
 import { clampTimes, goalProgress, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
 import type { MoodRow, SleepRow } from './lib/wellbeing'
+import { count } from './lib/text'
 
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
-export interface Settings { name: string; time: 'auto' | TimeOfDay }
+/** Device preferences (not undoable). `asked`: the welcome already asked for a name. */
+export interface Settings { name: string; time: 'auto' | TimeOfDay; asked?: boolean }
 export interface Pref { key: string; value: unknown }
 
 /** A set of record changes; null deletes. Every action is one patch, and undo applies its inverse. */
@@ -370,7 +372,7 @@ export const useStore = create<State>((set, get) => {
     const year = Number(day.slice(0, 4))
     const n = finishedIn(Object.values({ ...get().books, [b.id]: b }), year).length
     const goal = pref<number | null>(get(), `goal:${year}`, null)
-    return `Finished ${b.title}! ${goal ? `${n} of ${goal}` : n === 1 ? '1 book' : `${n} books`} this year`
+    return `Finished ${b.title}! ${goal ? `${n} of ${goal}` : count(n, 'book')} this year`
   }
   const cheer = (bookId: string) => set({ celebrate: { id: ++toastId, bookId } })
 
@@ -391,7 +393,7 @@ export const useStore = create<State>((set, get) => {
     journal: {},
     goals: {},
     resets: {},
-    settings: { name: 'Rahul', time: 'auto' },
+    settings: { name: '', time: 'auto' },
     undoStack: [],
     toast: null,
     celebrate: null,
@@ -562,7 +564,7 @@ export const useStore = create<State>((set, get) => {
       const key = `goal:${year}`
       const v = n == null || !(n >= 1) ? null : Math.min(500, Math.round(n))
       if (v === pref(get(), key, null)) return
-      run(v ? `Goal: ${v} books in ${year}` : `Cleared the ${year} goal`, { prefs: { [key]: v ? { key, value: v } : null } })
+      run(v ? `Goal: ${count(v, 'book')} in ${year}` : `Cleared the ${year} goal`, { prefs: { [key]: v ? { key, value: v } : null } })
     },
 
     // ---------- money ----------

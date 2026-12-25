@@ -39,7 +39,12 @@ async function tab(target) {
   }
   // React-controlled inputs need the native setter plus an input event
   const fill = (sel, v) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(v)}); el.dispatchEvent(new Event('input', { bubbles: true })); return 1 })()`)
-  const go = async (path) => { await send('Page.enable'); await send('Page.navigate', { url: base + path }); await until(`document.readyState === 'complete' && !!document.querySelector('main h1, main section')`, `${path} to load`, 10000) }
+  // a fresh profile is welcomed with a name prompt once: say "Not now"
+  let welcomed = false
+  const go = async (path) => {
+    await send('Page.enable'); await send('Page.navigate', { url: base + path }); await until(`document.readyState === 'complete' && !!document.querySelector('main h1, main section')`, `${path} to load`, 10000)
+    if (!welcomed) { welcomed = true; await js(`new Promise((r) => { const t0 = Date.now(); const f = () => { const x = [...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Not now'); if (x) { x.click(); r(1) } else if (Date.now() - t0 > 2500) r(0); else setTimeout(f, 50) }; f() })`) }
+  }
   const upload = async (sel, file) => {
     const { root } = (await send('DOM.getDocument')).result
     const { nodeId } = (await send('DOM.querySelector', { nodeId: root.nodeId, selector: sel })).result

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { growTree, isLeap, TREE_DAYS, yearDays, yearStats } from './year'
+import { growTree, isLeap, treeAt, TREE_DAYS, yearDays, yearStats } from './year'
 import type { Data } from './review'
 
 describe('year view', () => {
@@ -36,5 +36,21 @@ describe('year view', () => {
     for (const b of branches) if (b.parent >= 0) expect(branches[b.parent].at).toBeLessThanOrEqual(b.at)
     expect(buds.filter((b) => b.at <= 150).some((b) => b.kind === 'blossom')).toBe(false) // leaves come first
     expect(buds.filter((b) => b.kind === 'blossom').length).toBeGreaterThan(60)
+  })
+
+  it('the bare sapling is a stem with two twigs and no leaves; each day adds exactly one leaf or blossom', () => {
+    const tree = growTree()
+    const zero = treeAt(tree, 0)
+    expect(zero.branches).toHaveLength(3)
+    expect(zero.buds).toHaveLength(0)
+    for (const n of [1, 2, 100, 364]) expect(treeAt(tree, n + 1).buds.length - treeAt(tree, n).buds.length).toBe(1)
+    // twigs start small and grow, and children start where their parent ends
+    const [trunk, twig] = treeAt(tree, 0).branches
+    expect(Math.hypot(twig.x2 - twig.x1, twig.y2 - twig.y1)).toBeLessThan(Math.hypot(trunk.x2 - trunk.x1, trunk.y2 - trunk.y1) * 0.4)
+    const full = treeAt(tree, 365)
+    for (const b of full.branches) if (b.parent >= 0) {
+      const p = full.branches.find((x) => x.id === b.parent)!
+      expect([b.x1, b.y1]).toEqual([p.x2, p.y2])
+    }
   })
 })

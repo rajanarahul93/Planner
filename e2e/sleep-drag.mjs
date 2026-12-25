@@ -67,6 +67,7 @@ try {
     await send('Emulation.setTouchEmulationEnabled', { enabled: kind === 'touch' })
     await send('Page.navigate', { url })
     await sleep(2500)
+    await js(`new Promise((r) => { const t0 = Date.now(); const f = () => { const x = [...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'Not now'); if (x) { x.click(); r(1) } else if (Date.now() - t0 > 2500) r(0); else setTimeout(f, 50) }; f() })`) // the first-visit name prompt
     await js(`document.querySelector('[aria-label="Open Sleep"]')?.click(), 1`) // phones fold the card until tapped
     await sleep(300)
     await js(`${slider}.scrollIntoView({ block: 'center' }), 1`)

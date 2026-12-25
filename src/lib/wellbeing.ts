@@ -1,4 +1,5 @@
 import { addDays, type DayKey } from './day'
+import { count } from './text'
 
 /** Hours slept, saved to the day you woke up. No row = not logged; minutes 0 = logged as no sleep. */
 export interface SleepRow { day: DayKey; minutes: number }
@@ -20,7 +21,7 @@ export const sleepAngle = (min: number) => Math.PI * (1 - min / SLEEP_MAX) // ra
 export const formatSleep = (min: number | null | undefined) =>
   min == null ? 'Not logged' : `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`
 export const sleepText = (min: number | null | undefined) =>
-  min == null ? 'Not logged' : `${Math.floor(min / 60)} hours ${min % 60} minutes`
+  min == null ? 'Not logged' : `${count(Math.floor(min / 60), 'hour')} ${count(min % 60, 'minute')}`
 
 /** The 7 days ending today, oldest first; minutes is null when that day isn't logged. */
 export const sleepWeek = (today: DayKey, sleep: Record<string, SleepRow>) =>

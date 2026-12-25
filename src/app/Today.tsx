@@ -13,6 +13,7 @@ import { MoneyCard } from '../money/Money'
 import { VisionCard } from '../vision/Vision'
 import { QuickCapture } from '../capture/QuickCapture'
 import { ResetPrompt } from '../reset/ResetPrompt'
+import { NamePrompt } from './NamePrompt'
 
 const actionText = (h: Habit, p: number, running: boolean) =>
   h.type === 'check' ? (p >= 1 ? 'Press to mark not done' : 'Press to mark done')
@@ -42,7 +43,7 @@ export function Today() {
 
   const time = settings.time === 'auto' ? timeFromClock(new Date(now)) : settings.time
   const hour = new Date(now).getHours()
-  const greeting = `Good ${hour < 5 ? 'evening' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${settings.name || 'friend'}`
+  const greeting = `Good ${hour < 5 ? 'evening' : hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}${settings.name ? `, ${settings.name}` : ''}`
   const date = new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
@@ -55,6 +56,7 @@ export function Today() {
         plants={views.map((x) => ({ id: x.habit.id, name: x.habit.name, color: x.habit.color, p: x.p, label: x.label, action: x.action }))}
         onPlant={(id) => tap(id)} onAdd={() => setEditing('new')}
       />
+      <NamePrompt />
       <ResetPrompt />
       <QuickCapture />
       <div className="grid grid-cols-1 gap-4 md:gap-6">

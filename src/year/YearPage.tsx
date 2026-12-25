@@ -8,9 +8,10 @@ import { goal, valueOn } from '../lib/habits'
 import { useActive, useNow, useToday } from '../lib/hooks'
 import { minutesOn, pagesOn } from '../lib/review'
 import { MOODS } from '../lib/wellbeing'
-import { firstYear, growTree, TREE_DAYS, yearStats, type YearDay } from '../lib/year'
+import { firstYear, growTree, TREE_DAYS, treeAt, yearStats, type YearDay } from '../lib/year'
 import { paletteTransition, paletteVars, SKY, skyCss, timeFromClock } from '../scene/palette'
 import { useStore, type TimeOfDay } from '../store'
+import { count } from '../lib/text'
 
 const TREE = growTree()
 const v = (k: string) => `var(--m-${k})`
@@ -29,11 +30,11 @@ function Scene({ shown, time, year }: { shown: number; time: TimeOfDay; year: nu
   const n = Math.min(shown, TREE_DAYS)
   const scale = 0.42 + 0.7 * Math.sqrt(n / TREE_DAYS)
   const budSize = Math.min(1.8, 1 / Math.sqrt(scale)) // leaves stay readable on a young tree
-  const buds = TREE.buds.filter((b) => b.at <= n)
+  const { branches, buds } = useMemo(() => treeAt(TREE, n), [n])
   const blossoms = buds.filter((b) => b.kind === 'blossom').length
   const [bx, by] = BODY[time]
   const label = n === 0 ? `A bare sapling: no days shown up in ${year} yet.`
-    : `Your tree for ${year}: ${shown} ${shown === 1 ? 'day' : 'days'} shown up, ${buds.length - blossoms} ${buds.length - blossoms === 1 ? 'leaf' : 'leaves'}${blossoms ? ` and ${blossoms} blossoms` : ''}.`
+    : `Your tree for ${year}: ${count(shown, 'day')} shown up, ${count(buds.length - blossoms, 'leaf', 'leaves')}${blossoms ? ` and ${count(blossoms, 'blossom')}` : ''}.`
   return (
     <div ref={root} role="img" aria-label={label} data-paused={!active}
       className="relative isolate h-[380px] overflow-clip rounded-[28px] shadow-lift md:h-[540px]"
@@ -90,15 +91,15 @@ function Scene({ shown, time, year }: { shown: number; time: TimeOfDay; year: nu
         {/* the tree */}
         <g transform={`translate(400 472) scale(${scale})`}>
           <g className="loop svg-box" style={{ animation: 'sway-soft 9s ease-in-out infinite', transformOrigin: '50% 100%' }}>
-            {TREE.branches.filter((b) => b.at <= n).map((b) => {
+            {branches.map((b) => {
               const fresh = b.at === n && n > 0
-              const line = { x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2 }
+              const d = `M${b.x1} ${b.y1} Q${b.cx} ${b.cy} ${b.x2} ${b.y2}`
+              const hl = (side: 1 | -1, k: string) => <path d={d} transform={`translate(${side * b.w * 0.18} 0)`} fill="none" style={{ stroke: v('rim'), opacity: `calc(${v(k)} * 0.35)` }} strokeWidth={b.w * 0.22} strokeLinecap="round" />
               return (
                 <g key={b.id}>
-                  <motion.line {...line} style={{ stroke: v('trunk') }} strokeWidth={b.w} strokeLinecap="round"
+                  <motion.path d={d} fill="none" style={{ stroke: v('trunk') }} strokeWidth={b.w} strokeLinecap="round"
                     initial={fresh ? { pathLength: 0 } : false} animate={{ pathLength: 1 }} transition={{ duration: 1.2, ease: 'easeOut' }} />
-                  <line x1={b.x1 + b.w * 0.18} y1={b.y1} x2={b.x2 + b.w * 0.18} y2={b.y2} style={{ stroke: v('rim'), opacity: `calc(${v('hlR')} * 0.35)` }} strokeWidth={b.w * 0.22} strokeLinecap="round" />
-                  <line x1={b.x1 - b.w * 0.18} y1={b.y1} x2={b.x2 - b.w * 0.18} y2={b.y2} style={{ stroke: v('rim'), opacity: `calc(${v('hlL')} * 0.35)` }} strokeWidth={b.w * 0.22} strokeLinecap="round" />
+                  {hl(1, 'hlR')}{hl(-1, 'hlL')}
                 </g>
               )
             })}
@@ -157,18 +158,18 @@ function DayGrid({ days, year, today, selected, onSelect, onHover }: { days: Yea
   return (
     <div ref={ref} role="group" aria-label={`Days of ${year}. Use the arrow keys to move between days.`} onKeyDown={move} onMouseLeave={() => onHover(null)} className="space-y-[3px]">
       {MONTHS.map((name, m) => {
-        const count = new Date(year, m + 1, 0).getDate()
+        const inMonth = new Date(year, m + 1, 0).getDate()
         return (
           <div key={m} className="grid grid-cols-[2.2rem_repeat(31,minmax(0,1fr))] items-center gap-[2px] sm:gap-[3px]">
             <span aria-hidden className="text-[11px] font-semibold text-ink-soft">{name}</span>
-            {Array.from({ length: count }, (_, i) => {
+            {Array.from({ length: inMonth }, (_, i) => {
               const day = `${year}-${String(m + 1).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}`
               const x = byDay.get(day)!
               const future = day > today
               const lv = level(x)
               return (
                 <button key={day} type="button" data-day={day} tabIndex={day === selected ? 0 : -1}
-                  aria-label={`${longDay(day)}: ${future ? 'still to come' : x.done ? `${x.done} of ${x.total} habits` : 'no habits done'}`}
+                  aria-label={`${longDay(day)}: ${future ? 'still to come' : x.done ? `${x.done} of ${count(x.total, 'habit')}` : 'no habits done'}`}
                   aria-pressed={day === selected} aria-current={day === today ? 'date' : undefined}
                   onClick={() => onSelect(day)} onFocus={() => onSelect(day)} onMouseEnter={() => onHover(day)}
                   className={`relative aspect-square rounded-[3px] outline-offset-1 transition-transform hover:scale-125 ${day === selected ? 'z-10 scale-125 shadow-[0_0_0_2px_#2e2419]' : ''} ${day === today && day !== selected ? 'shadow-[0_0_0_1.5px_#b4552c]' : ''}`}
@@ -209,7 +210,7 @@ function DayDetail({ day, today, onStep, first, last }: { day: DayKey; today: Da
             <>
               {done.length > 0 && <ul className="mt-1.5 flex flex-wrap gap-1.5">{done.map((h) => <li key={h.id} className="rounded-full bg-[#dcebcb] px-2.5 py-0.5 text-sm">{h.name}</li>)}</ul>}
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
-                {pages > 0 && <span>{pages} pages</span>}
+                {pages > 0 && <span>{count(pages, 'page')}</span>}
                 {minutes > 0 && <span>{hm(minutes)} active</span>}
                 {wrote && <span>Wrote in the journal</span>}
                 {mood && <span className="flex items-center gap-1"><span className="block size-5"><Face mood={mood.mood} /></span>{mood.label}</span>}

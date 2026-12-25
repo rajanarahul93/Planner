@@ -69,6 +69,10 @@ describe('plans', () => {
     expect(S().plans[id]).toMatchObject({ day: today, start: 600, end: 660 })
     S().placePlan(id, today, 630) // keeps its length
     expect(S().plans[id]).toMatchObject({ start: 630, end: 690 })
+    expect(S().toast?.label).toBe('Moved Write card')
+    S().placePlan(id, today, 630, 720) // dragging the bottom edge
+    expect(S().plans[id]).toMatchObject({ start: 630, end: 720 })
+    expect(S().toast?.label).toBe('Changed length of Write card')
     S().placePlan(id, today, null)
     expect(S().plans[id].start).toBeUndefined()
     S().deletePlan(id)

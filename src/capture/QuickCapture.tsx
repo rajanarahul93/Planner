@@ -6,6 +6,7 @@ import { categoryOf, formatMoney } from '../lib/money'
 import { clock } from '../lib/plans'
 import { formatSleep, MOODS } from '../lib/wellbeing'
 import { currentBookId, pref, useStore } from '../store'
+import { count } from '../lib/text'
 
 /** Cmd/Ctrl+K anywhere opens quick capture (AppShell sends this after showing Today). */
 export const OPEN_CAPTURE = 'hb:capture'
@@ -28,11 +29,11 @@ function useLook() {
       case 'event': return { icon: CalendarClock, text: `${it.title} · ${dayText(it.day, today)}, ${clock(it.start)}–${clock(it.end)}${it.end > 1440 ? ' (next day)' : ''}`, target: '[data-fly="calendar"]' }
       case 'task': return { icon: ListTodo, text: `Task: ${it.title}${it.day ? ` · ${dayText(it.day, today)}` : ''}`, warn: it.why, target: '[data-fly="calendar"]' }
       case 'expense': return { icon: Wallet, text: `${formatMoney(it.amount, cur)} · ${[...new Set([it.label || categoryOf(it.category).label, categoryOf(it.category).label])].join(' · ')}${it.day !== today ? ` · ${dayText(it.day, today)}` : ''}`, target: 'section[aria-labelledby="money-h"]' }
-      case 'reading': return cid ? { icon: BookOpen, text: `${it.pages} pages of ${s.books[cid].title}`, target: 'section[aria-labelledby="library-h"]' }
-        : active('read') ? { icon: BookOpen, text: `${it.pages} pages to ${active('read')!.name}`, target: 'section[aria-labelledby="habits-h"]' }
-        : { icon: BookOpen, text: `${it.pages} pages`, warn: 'No current book or Read habit, so this won\u2019t be saved', target: '' }
+      case 'reading': return cid ? { icon: BookOpen, text: `${count(it.pages, 'page')} of ${s.books[cid].title}`, target: 'section[aria-labelledby="library-h"]' }
+        : active('read') ? { icon: BookOpen, text: `${count(it.pages, 'page')} to ${active('read')!.name}`, target: 'section[aria-labelledby="habits-h"]' }
+        : { icon: BookOpen, text: count(it.pages, 'page'), warn: 'No current book or Read habit, so this won\u2019t be saved', target: '' }
       case 'water': return active('water') ? { icon: GlassWater, text: `+${it.glasses} ${it.glasses === 1 ? 'glass' : 'glasses'} of water`, target: 'section[aria-labelledby="water-h"]' }
-        : { icon: GlassWater, text: `${it.glasses} glasses of water`, warn: 'No water habit, so this won\u2019t be saved', target: '' }
+        : { icon: GlassWater, text: `${count(it.glasses, 'glass', 'glasses')} of water`, warn: 'No water habit, so this won\u2019t be saved', target: '' }
       case 'sleep': return { icon: Moon, text: `Slept ${formatSleep(it.minutes)} last night`, target: 'section[aria-labelledby="sleep-h"]' }
       case 'mood': return { icon: Smile, text: `Mood: ${MOODS.find((m) => m.mood === it.mood)?.label}${it.note ? ` · ${it.note}` : ''}`, target: 'section[aria-labelledby="mood-h"]' }
       case 'habit': {

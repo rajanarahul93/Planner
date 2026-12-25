@@ -7,6 +7,7 @@ import { useMedia } from '../lib/hooks'
 import { finishedIn, type Book } from '../lib/library'
 import { currentBookId, pref, useStore } from '../store'
 import { Candle, Cat, Celebration, FaceOutBook, ShelfBook } from './Shelf'
+import { count, plural } from '../lib/text'
 
 /** Pages since a book's ribbon, logged here and onto the Read habit. */
 export function LogPages({ book, compact, inputId }: { book: Book; compact?: boolean; inputId?: string }) {
@@ -53,10 +54,10 @@ function WeekBars({ books }: { books: Book[] }) {
   const max = Math.max(1, ...pages)
   return (
     <div className="mt-5 flex min-h-32 flex-1 flex-col border-t border-[#e6cfae] pt-4 max-sm:hidden">
-      <p className="text-[13px] font-semibold text-ink-soft">This week · <span className="num">{pages.reduce((a, b) => a + b, 0)}</span> pages</p>
+      <p className="text-[13px] font-semibold text-ink-soft">This week · <span className="num">{pages.reduce((a, b) => a + b, 0)}</span> {plural(pages.reduce((a, b) => a + b, 0), 'page')}</p>
       <ol className="mt-2 flex flex-1 items-end gap-2" aria-label="Pages read per day this week">
         {days.map((d, i) => (
-          <li key={d} className="flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${parseDay(d).toLocaleDateString(undefined, { weekday: 'long' })}: ${pages[i]} pages`}>
+          <li key={d} className="flex h-full flex-1 flex-col items-center justify-end gap-1" aria-label={`${parseDay(d).toLocaleDateString(undefined, { weekday: 'long' })}: ${count(pages[i], 'page')}`}>
             <span className="num text-[11px] text-ink-soft" aria-hidden>{pages[i] || ''}</span>
             <span className="w-full max-w-10 rounded-t-lg bg-gradient-to-b from-[#d39a66] to-[#a86a3c] shadow-[inset_1px_1px_0_rgb(255_255_255/0.35)]" style={{ height: `${Math.max(pages[i] ? 8 : 3, (pages[i] / max) * 100)}%`, opacity: pages[i] ? 1 : 0.3 }} />
             <span className={`text-[11px] font-semibold ${d === today ? 'text-ink' : 'text-ink-soft'}`} aria-hidden>{parseDay(d).toLocaleDateString(undefined, { weekday: 'short' })}</span>
@@ -77,7 +78,7 @@ export function LibraryCard() {
   const pct = current ? Math.round((current.page / current.pages) * 100) : 0
   return (
     <Card id="library-h" tint="library" className="md:col-span-2" title="Library"
-      sub={goal ? `${done} of ${goal} books in ${year}` : `${done} ${done === 1 ? 'book' : 'books'} finished in ${year}`}
+      sub={goal ? `${done} of ${count(goal, 'book')} in ${year}` : `${count(done, 'book')} finished in ${year}`}
       action={<Link to="/app/library" className="flex min-h-11 items-center gap-0.5 rounded-full px-3 text-sm font-semibold text-ink-soft hover:bg-white/50">Open <ChevronRight size={16} aria-hidden /></Link>}>
       <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-end">
         {/* the little bookcase */}

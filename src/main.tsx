@@ -3,9 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import './index.css'
-import './firebase'
 import { AppShell } from './app/AppShell'
 import { Logo } from './ui/Logo'
+import { NotFound } from './ui/NotFound'
 
 // Placeholder until phase 6 builds the landing page.
 const Landing = () => (
@@ -25,6 +25,7 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/app/*" element={<AppShell />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </MotionConfig>

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NotFound } from '../ui/NotFound'
 import { NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { OPEN_CAPTURE } from '../capture/QuickCapture'
 import { CalendarDays, Ellipsis, Flag, NotebookPen, StickyNote, Sunrise, TreeDeciduous, LibraryBig, Sparkles, Sun, Wallet, type LucideIcon } from 'lucide-react'
@@ -160,6 +161,7 @@ export function AppShell() {
               <Route path="notes" element={<NotesPage />} />
               <Route path="reset" element={<ResetPage />} />
               <Route path="year" element={<YearPage />} />
+              <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
         ) : <Loading />}

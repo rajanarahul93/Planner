@@ -7,6 +7,7 @@ import { useToday } from '../lib/hooks'
 import { goalProgress, type Goal, type GoalStep } from '../lib/plans'
 import { sortedVision } from '../vision/Vision'
 import { useStore } from '../store'
+import { count } from '../lib/text'
 
 const daysBetween = (a: string, b: string) => Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86_400_000)
 const shortDate = (d: string) => parseDay(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -84,8 +85,8 @@ function GoalCard({ g, onEdit }: { g: Goal; onEdit: () => void }) {
         <div className="min-w-0 flex-1">
           <h2 className="font-serif text-2xl leading-tight">{g.title}</h2>
           <p className="text-sm text-ink-soft">
-            {done ? 'Every step done. Well done.' : `${g.steps.filter((s) => s.done).length} of ${g.steps.length} steps`}
-            {g.target && <> · {left! > 0 ? `by ${shortDate(g.target)}, ${left} ${left === 1 ? 'day' : 'days'} to go` : left === 0 ? 'target is today' : `target was ${shortDate(g.target)}`}</>}
+            {done ? 'Every step done. Well done.' : `${g.steps.filter((s) => s.done).length} of ${count(g.steps.length, 'step')}`}
+            {g.target && <> · {left! > 0 ? `by ${shortDate(g.target)}, ${count(left!, 'day')} to go` : left === 0 ? 'target is today' : `target was ${shortDate(g.target)}`}</>}
           </p>
           {polaroid && <p className="mt-0.5 text-sm text-ink-soft">On the vision board as <Link to="/app/vision" className="font-semibold text-ink underline decoration-line underline-offset-2">{polaroid.title}</Link></p>}
         </div>

@@ -10,6 +10,7 @@ import { clock, goalProgress, weekStart, type Plan } from '../lib/plans'
 import { littleData, weekSummary, type WeekSummary } from '../lib/review'
 import { formatSleep, MOODS } from '../lib/wellbeing'
 import { pref, useStore } from '../store'
+import { count, plural } from '../lib/text'
 
 const STEPS = ['What went well', 'What can wait', 'What\u2019s next', 'Plan the week'] as const
 const range = (week: DayKey) => `${parseDay(week).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${parseDay(addDays(week, 6)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
@@ -35,11 +36,11 @@ function Stats({ s }: { s: WeekSummary }) {
   const cur = useStore((x) => pref(x, 'currency', 'INR'))
   const mood = s.mood != null ? MOODS[Math.round(s.mood) - 1] : null
   const tiles: ReactNode[] = []
-  if (s.habitDays) tiles.push(<Tile key="h" icon={Sprout} tint="#e9f3e1"><b>{s.habitsDone}</b> habits done, on <b>{s.habitDays}</b> of {s.days} days{s.bestDay ? <>. {weekday(s.bestDay)} was your fullest day.</> : '.'}</Tile>)
+  if (s.habitDays) tiles.push(<Tile key="h" icon={Sprout} tint="#e9f3e1"><b>{s.habitsDone}</b> {plural(s.habitsDone, 'habit')} done, on <b>{s.habitDays}</b> of {count(s.days, 'day')}{s.bestDay ? <>. {weekday(s.bestDay)} was your fullest day.</> : '.'}</Tile>)
   if (mood) tiles.push(<Tile key="m" icon={() => <span className="block size-6"><Face mood={mood.mood} /></span>} tint="#fdf1e6">Mostly <b>{mood.label.toLowerCase()}</b>, over {s.moods} {s.moods === 1 ? 'day' : 'days'} you noted.</Tile>)
   if (s.sleep != null) tiles.push(<Tile key="s" icon={Moon} tint="#f0f0f9">About <b>{formatSleep(s.sleep)}</b> of sleep a night.</Tile>)
-  if (s.pages) tiles.push(<Tile key="p" icon={BookOpen} tint="#fbefe0"><b>{s.pages}</b> pages read.</Tile>)
-  if (s.minutes) tiles.push(<Tile key="t" icon={Timer} tint="#f3ecfa"><b>{s.minutes}</b> minutes of practice.</Tile>)
+  if (s.pages) tiles.push(<Tile key="p" icon={BookOpen} tint="#fbefe0"><b>{s.pages}</b> {plural(s.pages, 'page')} read.</Tile>)
+  if (s.minutes) tiles.push(<Tile key="t" icon={Timer} tint="#f3ecfa"><b>{s.minutes}</b> {plural(s.minutes, 'minute')} of practice.</Tile>)
   if (s.journal) tiles.push(<Tile key="j" icon={NotebookPen} tint="#f9e6e1"><b>{s.journal}</b> journal {s.journal === 1 ? 'page' : 'pages'}.</Tile>)
   if (s.finished.length) tiles.push(<Tile key="f" icon={Check} tint="#e7f1ee"><b>{s.finished.length}</b> {s.finished.length === 1 ? 'task' : 'tasks'} finished: {s.finished.slice(0, 3).map((p) => p.title).join(', ')}{s.finished.length > 3 ? '…' : ''}</Tile>)
   if (s.spent) tiles.push(<Tile key="x" icon={Wallet} tint="#f1f5e8"><b>{formatMoney(s.spent, cur)}</b> spent.</Tile>)
