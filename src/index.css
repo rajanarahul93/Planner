@@ -82,6 +82,9 @@ button { cursor: pointer; }
   .loop, .loop * { animation: none !important; }
   *, *::before, *::after { transition-duration: 0.2s !important; }
 }
+/* the same, when chosen in Settings */
+html[data-motion='reduce'] .loop, html[data-motion='reduce'] .loop * { animation: none !important; }
+html[data-motion='reduce'] *, html[data-motion='reduce'] *::before, html[data-motion='reduce'] *::after { transition-duration: 0.2s !important; }
 
 /* ---------- Library: 3D books (transform only) ---------- */
 @keyframes flicker { 0%, 100% { transform: scale(1, 1) rotate(-1deg); opacity: 0.95; } 25% { transform: scale(0.94, 1.08) rotate(2deg); opacity: 1; } 55% { transform: scale(1.04, 0.92) rotate(-2deg); opacity: 0.85; } 80% { transform: scale(0.97, 1.05) rotate(1deg); opacity: 1; } }
@@ -109,6 +112,9 @@ button { cursor: pointer; }
   .book:hover .book-flat, .book:focus-visible .book-flat, .book[data-open='true'] .book-flat { opacity: 1; }
 }
 @media not (prefers-reduced-motion: reduce) { .book-flat { display: none; } }
+html[data-motion='reduce'] .book:hover .book-body, html[data-motion='reduce'] .book:focus-visible .book-body, html[data-motion='reduce'] .book[data-open='true'] .book-body { transform: translateZ(calc(var(--d) / -2)); }
+html[data-motion='reduce'] .book-flat { display: block; opacity: 0; transition: opacity 0.2s; }
+html[data-motion='reduce'] .book:hover .book-flat, html[data-motion='reduce'] .book:focus-visible .book-flat, html[data-motion='reduce'] .book[data-open='true'] .book-flat { opacity: 1; }
 
 /* wood: light from the upper left, a front edge that catches it, a shadow cast onto the wall below */
 .wood-wall { background:

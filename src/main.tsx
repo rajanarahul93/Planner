@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { StrictMode, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Route, Routes } from 'react-router'
 import { MotionConfig } from 'motion/react'
@@ -6,6 +6,14 @@ import './index.css'
 import { AppShell } from './app/AppShell'
 import { Logo } from './ui/Logo'
 import { NotFound } from './ui/NotFound'
+import { useStore } from './store'
+
+/** Reduce motion from Settings, on top of the device's own setting: motion's config and a flag the CSS reads. */
+function Motion({ children }: { children: ReactNode }) {
+  const reduce = useStore((s) => s.settings.motion === 'reduce')
+  useEffect(() => { document.documentElement.dataset.motion = reduce ? 'reduce' : 'system' }, [reduce])
+  return <MotionConfig reducedMotion={reduce ? 'always' : 'user'} transition={{ type: 'spring', stiffness: 180, damping: 18 }}>{children}</MotionConfig>
+}
 
 // Placeholder until phase 6 builds the landing page.
 const Landing = () => (
@@ -20,7 +28,7 @@ const Landing = () => (
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <MotionConfig reducedMotion="user" transition={{ type: 'spring', stiffness: 180, damping: 18 }}>
+    <Motion>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Landing />} />
@@ -28,6 +36,6 @@ createRoot(document.getElementById('root')!).render(
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
-    </MotionConfig>
+    </Motion>
   </StrictMode>,
 )

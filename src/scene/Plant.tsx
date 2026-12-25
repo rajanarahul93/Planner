@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion, useReducedMotionConfig } from 'motion/react'
 import { HABIT_COLORS } from '../lib/habits'
 import { mix } from './palette'
 
@@ -20,7 +20,7 @@ const hash = (s: string) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >
 
 /** 8 particles flying out from (0,0) in the parent SVG's coordinates. */
 export function Burst({ k, color }: { k: number; color: string }) {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionConfig()
   if (!k || reduce) return null
   return (
     <g key={k} aria-hidden>

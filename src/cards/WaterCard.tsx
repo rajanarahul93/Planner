@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { animate, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'motion/react'
+import { animate, motion, useMotionValue, useReducedMotionConfig, useSpring, useTransform } from 'motion/react'
 import { GlassWater, Minus, RotateCcw } from 'lucide-react'
 import { entryId, STARTER_HABITS } from '../lib/habits'
 import { useActive, useMedia, useToday } from '../lib/hooks'
@@ -87,7 +87,7 @@ export function WaterCard({ time }: { time: TimeOfDay }) {
 function Glass({ time, name, unit, target, value, onPour, onRemove }: {
   time: TimeOfDay; name: string; unit: string; target: number; value: number; onPour: () => void; onRemove: () => void
 }) {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionConfig()
   const [pouring, setPouring] = useState(false) // jug tipped
   const [stream, setStream] = useState(false) // water falling
   const jugTimers = useRef<number[]>([])

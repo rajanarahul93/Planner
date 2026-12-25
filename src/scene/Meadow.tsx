@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform, type MotionValue } from 'motion/react'
+import { motion, useMotionValue, useReducedMotionConfig, useSpring, useTransform, type MotionValue } from 'motion/react'
 import { Moon, Sparkles, Flame, Sun, Sunrise, Sunset, Sprout } from 'lucide-react'
 import { useActive } from '../lib/hooks'
 import type { TimeOfDay } from '../store'
@@ -319,7 +319,7 @@ export function Meadow(props: {
   const { time, plants } = props
   const root = useRef<HTMLElement>(null)
   const active = useActive(root)
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionConfig()
   const px = useMotionValue(0)
   const py = useMotionValue(0)
   const pointer = { x: useSpring(px, { stiffness: 60, damping: 18 }), y: useSpring(py, { stiffness: 60, damping: 18 }) }

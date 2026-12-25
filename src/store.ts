@@ -5,6 +5,7 @@ import { addDays, dayKey, splitByDay } from './lib/day'
 import { entryId, STARTER_HABITS, type Entry, type Habit, type Timers } from './lib/habits'
 import { finishedIn, MAX_PAGES, movePages, type Book, type BookStatus } from './lib/library'
 import { budgetFor, budgetKey, DEFAULT_CHIPS, formatMoney, MAX_AMOUNT, monthOf, type Chip, type Expense } from './lib/money'
+import { BACKUP_TABLES, rowsOf, type Backup, type BackupTable } from './lib/backup'
 import type { Capture } from './lib/capture'
 import { clampTimes, goalProgress, type Goal, type JournalRow, type Note, type Plan, type ResetRow } from './lib/plans'
 import type { PhotoRow, VisionItem } from './lib/vision'
@@ -13,7 +14,7 @@ import { count } from './lib/text'
 
 export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night'
 /** Device preferences (not undoable). `asked`: the welcome already asked for a name. */
-export interface Settings { name: string; time: 'auto' | TimeOfDay; asked?: boolean }
+export interface Settings { name: string; time: 'auto' | TimeOfDay; asked?: boolean; motion?: 'system' | 'reduce'; lastBackup?: number }
 export interface Pref { key: string; value: unknown }
 
 /** A set of record changes; null deletes. Every action is one patch, and undo applies its inverse. */
@@ -41,7 +42,8 @@ const ROWS = ['entries', 'sleep', 'moods', 'books', 'expenses', 'vision', 'photo
 const TABLES: TableName[] = ['habits', 'timers', ...ROWS]
 const table = (t: TableName) => db[t] as unknown as Table<object, string>
 
-interface Step { label: string; inverse: Patch; after: Patch; merge?: string; at: number }
+/** onUndo: anything outside the patch to put back too (a restore also brings back the name and time of day). */
+interface Step { label: string; inverse: Patch; after: Patch; merge?: string; at: number; onUndo?: () => void }
 
 interface State {
   ready: boolean
@@ -128,6 +130,8 @@ interface State {
   setArchived: (id: string, archived: boolean) => void
   reorder: (ids: string[]) => void
   setSettings: (s: Partial<Settings>) => void
+  /** Replace everything on this device with a checked backup, as one undo step. */
+  restoreBackup: (b: Backup) => Promise<boolean>
   dismissToast: () => void
 }
 
@@ -847,6 +851,7 @@ export const useStore = create<State>((set, get) => {
       const top = get().undoStack.at(-1)
       if (!top) return
       set((s) => ({ undoStack: s.undoStack.slice(0, -1) }))
+      top.onUndo?.()
       // Rows nobody changed since go back as they were. Counts changed since (another tab tapped Read)
       // take back only what this step added. Anything else changed since is left alone and named.
       const p: Patch = {}
@@ -899,6 +904,28 @@ export const useStore = create<State>((set, get) => {
       const settings = { ...get().settings, ...s }
       set({ settings })
       db.settings.put({ key: 'settings', value: settings }).catch(console.error)
+    },
+
+    restoreBackup: (b) => {
+      const s = get()
+      const p: Patch = {}
+      const add = (t: TableName, current: string[], rows: [string, unknown][]) => {
+        const next: Record<string, unknown> = Object.fromEntries(current.map((id) => [id, null]))
+        for (const [id, row] of rows) next[id] = row
+        if (Object.keys(next).length) (p as Record<string, unknown>)[t] = next
+      }
+      for (const [t, key] of Object.entries(BACKUP_TABLES) as [BackupTable, string][]) {
+        const rows = rowsOf(b, t)
+        if (t === 'habits') add(t, s.habits.map((h) => h.id), rows.map((r) => [r.id as string, r]))
+        else if (t === 'timers') add(t, Object.keys(s.timers), rows.map((r) => [r.habitId as string, r.startedAt]))
+        else add(t, Object.keys(s[t]), rows.map((r) => [r[key] as string, r]))
+      }
+      const before = { name: s.settings.name, time: s.settings.time }
+      const saved = run('Restored your backup', p)
+      const step = get().undoStack.at(-1)
+      if (step) step.onUndo = () => get().setSettings(before)
+      get().setSettings({ ...b.settings })
+      return saved
     },
 
     dismissToast: () => set({ toast: null }),

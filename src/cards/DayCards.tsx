@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { useReducedMotion } from 'motion/react'
+import { useReducedMotionConfig } from 'motion/react'
 import { ChevronDown, Pause, Play, X } from 'lucide-react'
 import { parseDay } from '../lib/day'
 import { useActive, useMedia, useNow, useToday } from '../lib/hooks'
@@ -194,7 +194,7 @@ export function SleepCard() {
 
 export function BreatheCard() {
   const { habits, timers, logBreath } = useStore()
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotionConfig()
   const med = habits.find((h) => h.role === 'meditate' && h.type === 'timer')
   const canLog = !!med && !med.archived
   const timerStart = med ? timers[med.id] : undefined
