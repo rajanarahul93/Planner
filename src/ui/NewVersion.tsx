@@ -18,6 +18,9 @@ export function NewVersion() {
     setBusy(true)
     ;(document.activeElement as HTMLElement | null)?.blur() // fields that save when you leave them
     await whenSaved()
+    // Firebase sends the year-long asset header on a missing file's 404 too, so the browser keeps that 404.
+    // Ask the server again for every page file that failed, so a file restored by a rollback loads.
+    await Promise.allSettled(failedAssets().map((u) => fetch(u, { cache: 'reload' })))
     location.reload()
   }
   return (
@@ -34,6 +37,19 @@ export function NewVersion() {
   )
 }
 
+const failed = new Set<string>()
+/** Page files that failed: named in the error (Chrome, Firefox), or loaded with an error status (Safari's error names none). */
+const failedAssets = () => {
+  for (const e of performance.getEntriesByType('resource') as PerformanceResourceTiming[]) {
+    if (new URL(e.name).pathname.startsWith('/assets/') && (e.responseStatus ?? 0) !== 200) failed.add(e.name)
+  }
+  return [...failed]
+}
+
 /** A lazily loaded page that shows NewVersion, instead of a blank screen, if its file can't be fetched. */
 export const page = (load: () => Promise<{ default: ComponentType }>) =>
-  lazy(() => load().catch((e) => { console.error(e); return { default: NewVersion } }))
+  lazy(() => load().catch((e) => {
+    console.error(e)
+    for (const u of String(e?.message).match(/https?:\/\/\S+\/assets\/\S+?\.js/g) ?? []) failed.add(u)
+    return { default: NewVersion }
+  }))

@@ -41,6 +41,11 @@ try {
     }
     const js = readdirSync('dist/assets').find((f) => f.endsWith('-b1.js'))
     assert.equal((await fetch(base + 'assets/' + js)).headers.get('cache-control'), 'public, max-age=31536000, immutable')
+    // a missing page file is a real 404, never the app page
+    const gone = await fetch(base + 'assets/index-doesnotexist.js')
+    assert.equal(gone.status, 404, 'missing asset status')
+    assert.doesNotMatch(await gone.text(), /<div id="root">/, 'missing asset must not be the app page')
+    console.log(`    missing asset: ${gone.status}, Cache-Control: ${gone.headers.get('cache-control')}`)
   })
 
   let ws, id = 0
@@ -81,6 +86,20 @@ try {
     assert.ok(await js(`[...document.scripts].some((s) => /-b2\\.js$/.test(s.src))`), 'build 2 is running')
     await nav('Journal')
     await until(`document.querySelector('main textarea')?.value === 'Written just before the update'`, 'the text after reload')
+  })
+
+  await check('rollback: a tab that hit a missing file loads normally once the build is back', async () => {
+    // build 2 is running; replace it with build 1 so build 2's files are gone
+    await make('b1')
+    await js('window.__sameTab = 3')
+    await nav('Goals') // never loaded in this tab: its build 2 file is now missing
+    await until(`document.getElementById('new-version-h')?.textContent === 'A new version is ready'`, 'the notice')
+    // roll back to build 2: the file exists again
+    await make('b2')
+    await js(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Reload')).click(), 1`)
+    await until(`window.__sameTab === undefined && document.readyState === 'complete'`, 'the reload')
+    await until(`document.querySelector('main h1')?.textContent === 'Goals'`, 'Goals loading normally after the rollback')
+    assert.equal(await js(`!!document.getElementById('new-version-h')`), false)
   })
 
   await check('offline, a page that was never downloaded says so, and nothing reloads', async () => {
