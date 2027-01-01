@@ -71,7 +71,7 @@ function SignIn({ onClose, exportAll, backedUp }: { onClose: () => void; exportA
       if (engine.epoch) { adb.close(); saveAccount(who); await useAccount(who); return onClose() }
       const look = await firstLook(engine, db)
       if (look.update) return setStep({ at: 'update' })
-      if (!look.ask) return finish(engine, who, look.fresh ? 'cloud' : 'merge')
+      if (!look.ask) return finish(engine, who, look.choice!)
       setStep({ at: 'choose', engine, who, device: look.device!, cloud: look.cloud! })
     } catch (e) {
       console.error(e)

@@ -48,9 +48,23 @@ describe('the first sign-in on a device', () => {
     const b = account(cloud, 'B'); await b.engine.open()
     const look = await firstLook(b.engine, fresh)
     expect(look.ask).toBe(false)
-    await choose(b.engine, fresh, 'cloud')
+    await choose(b.engine, fresh, look.choice!)
     expect((await b.db.habits.toArray()).length).toBe(5)
     expect((await b.db.notes.toArray()).map((n) => n.text)).toEqual(['hello'])
+  })
+
+  it('a fresh device on an account with no planner yet, new or emptied: its starter habits go up', async () => {
+    for (const emptied of [false, true]) {
+      const cloud = new FakeCloud()
+      if (emptied) await cloud.as('alice').setMeta({ epoch: 2, v: 1 })
+      const fresh = await deviceDb()
+      const a = account(cloud, `A${emptied}`); await a.engine.open()
+      const look = await firstLook(a.engine, fresh)
+      expect(look.ask).toBe(false)
+      await choose(a.engine, fresh, look.choice!)
+      expect((await a.db.habits.toArray()).length).toBe(5)
+      expect([...cloud.store('alice').rows.keys()].filter((k) => k.startsWith('habits~')).length).toBe(5)
+    }
   })
 
   it('merge: starter habits are matched by role, their logs add up, a journal page keeps both texts, the rest is kept from both', async () => {
