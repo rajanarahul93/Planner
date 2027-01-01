@@ -158,7 +158,9 @@ export async function firstLook(engine: Engine, deviceDb: HearthDB) {
   }
   const cloudEmpty = !meta || !(await summary(engine.db)).length
   const fresh = await isFresh(deviceDb)
-  return { ask: !cloudEmpty && !fresh, meta, update: false, cloud: await summary(engine.db), device: await summary(deviceDb), fresh, cloudEmpty }
+  // with nothing to ask: a fresh device takes the account's planner, but only if there is one to take
+  const choice: FirstChoice = fresh && !cloudEmpty ? 'cloud' : 'merge'
+  return { ask: !cloudEmpty && !fresh, choice, meta, update: false, cloud: await summary(engine.db), device: await summary(deviceDb), fresh, cloudEmpty }
 }
 
 /**

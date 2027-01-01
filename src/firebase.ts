@@ -1,4 +1,4 @@
-// Firebase project config, for sign-in and sync later. Not imported yet, so nothing from Firebase loads.
+// Firebase project config, for sign-in and sync. Imported only by sync/cloud.ts, which loads when sign-in opens or someone is signed in.
 // The web config is public by design: it names the project, it does not grant access.
 export const firebaseConfig = {
   apiKey: 'AIzaSyB26e8MZ7jyJCWNC3hFlAJJzRW996fyDTM',
